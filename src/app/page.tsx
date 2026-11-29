@@ -16,7 +16,7 @@ function PortalDispatcher() {
         if (currentRole === 'STUDENT') {
           return <StudentPortalView activeTab={activeTab} />;
         }
-        if (currentRole === 'STAFF') {
+        if (currentRole === 'STAFF' || currentRole === 'CLUB') {
           return <StaffPortalView activeTab={activeTab} />;
         }
         return <ManagementPortalView activeTab={activeTab} />;

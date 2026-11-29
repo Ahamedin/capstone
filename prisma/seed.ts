@@ -40,6 +40,20 @@ async function main() {
     },
   });
 
+  const clubs = [
+    { id: 'usr_club_ai', name: 'AI & Data Science Club', identifier: 'CLUB-AI', email: 'ai.club@klu.ac.in' },
+    { id: 'usr_club_coding', name: 'Coding Club', identifier: 'CLUB-CODE', email: 'coding.club@klu.ac.in' },
+    { id: 'usr_club_robotics', name: 'Robotics Club', identifier: 'CLUB-ROBOTICS', email: 'robotics.club@klu.ac.in' },
+    { id: 'usr_club_cultural', name: 'Cultural Club', identifier: 'CLUB-CULTURE', email: 'cultural.club@klu.ac.in' },
+  ];
+  await prisma.user.createMany({
+    data: clubs.map((club) => ({
+      ...club,
+      role: Role.CLUB,
+      department: 'Student Clubs',
+    })),
+  });
+
   // 2. Management Dean
   const management = await prisma.user.create({
     data: {
@@ -115,6 +129,8 @@ async function main() {
       date: '2026-11-15',
       time: '09:00 AM - 09:00 PM',
       venue: 'Computing Hub Lab 3 & Auditorium',
+      club: 'AI & Data Science Club',
+      coordinator: 'Dr. S. Hemaswathi',
       deadline: '2026-11-10',
       capacity: 120,
       registeredCount: 88,
@@ -139,6 +155,8 @@ async function main() {
       date: '2026-10-20',
       time: '10:00 AM - 04:00 PM',
       venue: 'Seminar Hall 2, IT Block',
+      club: 'Coding Club',
+      coordinator: 'Dr. S. Hemaswathi',
       deadline: '2026-10-18',
       capacity: 60,
       registeredCount: 52,
@@ -164,6 +182,8 @@ async function main() {
       date: '2026-11-28',
       time: '02:00 PM - 05:00 PM',
       venue: 'Digital Conference Room A',
+      club: 'AI & Data Science Club',
+      coordinator: 'Dr. S. Hemaswathi',
       deadline: '2026-11-25',
       capacity: 80,
       registeredCount: 14,
@@ -189,6 +209,8 @@ async function main() {
       date: '2026-12-05',
       time: '09:30 AM - 03:30 PM',
       venue: 'Embedded Systems Lab 4',
+      club: 'Robotics Club',
+      coordinator: 'Dr. S. Hemaswathi',
       deadline: '2026-11-30',
       capacity: 45,
       registeredCount: 0,
@@ -203,6 +225,9 @@ async function main() {
       staffId: staff.id,
     },
   });
+
+  const workspace1 = await prisma.eventWorkspace.create({ data: { eventId: evt1.id } });
+  const workspace2 = await prisma.eventWorkspace.create({ data: { eventId: evt2.id } });
 
   console.log('Seeding Registrations & Passes...');
 
@@ -223,6 +248,12 @@ async function main() {
           markedAt: new Date('2026-10-20T10:30:00Z'),
         },
       },
+      workspaceMembership: {
+        create: {
+          workspaceId: workspace2.id,
+          studentId: student.id,
+        },
+      },
     },
   });
 
@@ -239,6 +270,12 @@ async function main() {
       attendance: {
         create: {
           attended: false,
+        },
+      },
+      workspaceMembership: {
+        create: {
+          workspaceId: workspace1.id,
+          studentId: student.id,
         },
       },
     },

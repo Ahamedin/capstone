@@ -12,11 +12,98 @@ import {
   CertificateItem,
   AuditLogItem,
   EventStatus,
+  WorkspaceItem,
+  WorkspaceItemType,
+  CLUBS,
 } from '@/types';
+import { isVenueTimeAvailable } from '@/lib/venue-availability';
+
+interface DbEvent {
+  id: string;
+  title: string;
+  type: EventItem['type'];
+  description: string;
+  date: string;
+  time: string;
+  venue: string;
+  club: string;
+  coordinator: string;
+  deadline: string;
+  capacity: number;
+  registeredCount: number;
+  fee: string | number;
+  creditRequirement: number;
+  creditsAwarded: number;
+  status: string;
+  published: boolean;
+  isCompleted: boolean;
+  completionDate: string | null;
+  requiresStudentApproval: boolean;
+  staffId: string;
+  staff?: { name: string; department: string };
+  managementComments: string | null;
+}
+
+interface DbRegistration {
+  id: string;
+  eventId: string;
+  event: { title: string };
+  studentId: string;
+  student: {
+    name: string;
+    identifier: string;
+    department: string;
+    studentProfile: { registerNumber: string } | null;
+  };
+  bookingStatus: string;
+  paymentStatus: string;
+  amountPaid: string | null;
+  passCode: string;
+  registeredAt: string;
+  attendance: { attended: boolean } | null;
+  bookingApproval: { remarks: string | null } | null;
+}
+
+interface DbApiData {
+  events: DbEvent[];
+  registrations: DbRegistration[];
+  creditAccounts: Array<{
+    studentId: string;
+    currentBalance: number;
+    transactions: Array<{
+      id: string;
+      timestamp: string;
+      amount: number;
+      type: CreditTransaction['type'];
+      description: string;
+      eventId: string | null;
+    }>;
+  }>;
+  announcements: Array<{
+    id: string;
+    title: string;
+    content: string;
+    category: Announcement['category'];
+    createdAt: string;
+    author: string;
+  }>;
+  certificates: Array<Omit<CertificateItem, 'eventTitle'> & { eventTitle?: string }>;
+  workspaces: Array<{
+    eventId: string;
+    items: Array<Omit<WorkspaceItem, 'eventId' | 'url'> & { url: string | null }>;
+  }>;
+}
+
+interface DbApiResponse {
+  success: boolean;
+  data?: DbApiData;
+}
 
 interface AppContextType {
   currentRole: Role;
   setCurrentRole: (role: Role) => void;
+  activeClub: (typeof CLUBS)[number];
+  setActiveClub: (club: (typeof CLUBS)[number]) => void;
   currentUser: User;
   studentProfile: StudentProfile;
   events: EventItem[];
@@ -26,11 +113,13 @@ interface AppContextType {
   announcements: Announcement[];
   certificates: CertificateItem[];
   auditLogs: AuditLogItem[];
+  workspaceEventIds: string[];
+  workspaceItems: WorkspaceItem[];
   
   // Actions
-  raiseEvent: (event: Omit<EventItem, 'id' | 'registeredCount' | 'isCompleted' | 'published'>) => void;
+  raiseEvent: (event: Omit<EventItem, 'id' | 'registeredCount' | 'isCompleted' | 'published'>) => { success: boolean; message: string };
   updateEvent: (id: string, updates: Partial<EventItem>) => void;
-  reviewEvent: (id: string, status: EventStatus, comments?: string) => void;
+  reviewEvent: (id: string, status: EventStatus, comments?: string) => { success: boolean; message: string };
   completeEvent: (id: string) => { success: boolean; message: string };
   toggleAttendance: (registrationId: string) => void;
   generateCertificates: (eventId: string) => number;
@@ -38,6 +127,7 @@ interface AppContextType {
   cancelBooking: (registrationId: string) => { success: boolean; message: string };
   reviewBooking: (registrationId: string, status: 'Confirmed' | 'Cancelled', remarks?: string) => void;
   toggleEventPublish: (eventId: string) => void;
+  addWorkspaceItem: (eventId: string, type: WorkspaceItemType, title: string, content: string, url?: string) => void;
 }
 
 const DEFAULT_USERS: Record<Role, User> = {
@@ -57,6 +147,14 @@ const DEFAULT_USERS: Record<Role, User> = {
     role: 'STAFF',
     department: 'Information Technology',
   },
+  CLUB: {
+    id: 'usr_club_ai',
+    name: 'AI & Data Science Club',
+    identifier: 'CLUB-AI',
+    email: 'ai.club@klu.ac.in',
+    role: 'CLUB',
+    department: 'Student Clubs',
+  },
   MANAGEMENT: {
     id: 'usr_mgmt_1',
     name: 'Dr. R. Venkataraman (Dean/Admin)',
@@ -64,6 +162,34 @@ const DEFAULT_USERS: Record<Role, User> = {
     email: 'dean.academics@klu.ac.in',
     role: 'MANAGEMENT',
     department: 'Academic & Event Affairs',
+  },
+};
+
+const CLUB_USERS: Record<(typeof CLUBS)[number], User> = {
+  'AI & Data Science Club': DEFAULT_USERS.CLUB,
+  'Coding Club': {
+    id: 'usr_club_coding',
+    name: 'Coding Club',
+    identifier: 'CLUB-CODE',
+    email: 'coding.club@klu.ac.in',
+    role: 'CLUB',
+    department: 'Student Clubs',
+  },
+  'Robotics Club': {
+    id: 'usr_club_robotics',
+    name: 'Robotics Club',
+    identifier: 'CLUB-ROBOTICS',
+    email: 'robotics.club@klu.ac.in',
+    role: 'CLUB',
+    department: 'Student Clubs',
+  },
+  'Cultural Club': {
+    id: 'usr_club_cultural',
+    name: 'Cultural Club',
+    identifier: 'CLUB-CULTURE',
+    email: 'cultural.club@klu.ac.in',
+    role: 'CLUB',
+    department: 'Student Clubs',
   },
 };
 
@@ -91,6 +217,8 @@ const INITIAL_EVENTS: EventItem[] = [
     date: '2026-11-15',
     time: '09:00 AM - 09:00 PM',
     venue: 'Computing Hub Lab 3 & Auditorium',
+    club: 'AI & Data Science Club',
+    coordinator: 'Dr. S. Hemaswathi',
     deadline: '2026-11-10',
     capacity: 120,
     registeredCount: 88,
@@ -113,6 +241,8 @@ const INITIAL_EVENTS: EventItem[] = [
     date: '2026-10-20', // past date to demonstrate completion
     time: '10:00 AM - 04:00 PM',
     venue: 'Seminar Hall 2, IT Block',
+    club: 'Coding Club',
+    coordinator: 'Dr. S. Hemaswathi',
     deadline: '2026-10-18',
     capacity: 60,
     registeredCount: 52,
@@ -136,6 +266,8 @@ const INITIAL_EVENTS: EventItem[] = [
     date: '2026-11-28',
     time: '02:00 PM - 05:00 PM',
     venue: 'Digital Conference Room A',
+    club: 'AI & Data Science Club',
+    coordinator: 'Dr. S. Hemaswathi',
     deadline: '2026-11-25',
     capacity: 80,
     registeredCount: 14,
@@ -159,6 +291,8 @@ const INITIAL_EVENTS: EventItem[] = [
     date: '2026-12-05',
     time: '09:30 AM - 03:30 PM',
     venue: 'Embedded Systems Lab 4',
+    club: 'Robotics Club',
+    coordinator: 'Dr. S. Hemaswathi',
     deadline: '2026-11-30',
     capacity: 45,
     registeredCount: 0,
@@ -300,6 +434,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentRole, setCurrentRole] = useState<Role>('STUDENT');
+  const [activeClub, setActiveClub] = useState<(typeof CLUBS)[number]>(CLUBS[0]);
   const [events, setEvents] = useState<EventItem[]>(INITIAL_EVENTS);
   const [registrations, setRegistrations] = useState<Registration[]>(INITIAL_REGISTRATIONS);
   const [creditBalance, setCreditBalance] = useState<number>(46); // 50 - 5 + 1
@@ -307,20 +442,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [announcements, setAnnouncements] = useState<Announcement[]>(INITIAL_ANNOUNCEMENTS);
   const [certificates, setCertificates] = useState<CertificateItem[]>(INITIAL_CERTIFICATES);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(INITIAL_AUDIT_LOGS);
+  const [workspaceEventIds, setWorkspaceEventIds] = useState<string[]>(
+    INITIAL_EVENTS.filter((event) => event.status === 'Approved').map((event) => event.id)
+  );
+  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
 
-  const currentUser = DEFAULT_USERS[currentRole];
+  const currentUser = currentRole === 'CLUB' ? CLUB_USERS[activeClub] : DEFAULT_USERS[currentRole];
 
   // Live Aiven PostgreSQL Synchronization
   useEffect(() => {
     async function loadDbData() {
       try {
         const res = await fetch('/api/data');
-        const json = await res.json();
+        const json = await res.json() as DbApiResponse;
         if (json.success && json.data) {
-          const { events: dbEvents, creditAccounts, announcements: dbAnn, certificates: dbCerts } = json.data;
-          if (dbEvents && dbEvents.length > 0) {
+          const {
+            events: dbEvents,
+            registrations: dbRegistrations,
+            creditAccounts,
+            announcements: dbAnn,
+            certificates: dbCerts,
+          } = json.data;
+          if (dbEvents.length > 0) {
             setEvents(
-              dbEvents.map((e: any) => ({
+              dbEvents.map((e) => ({
                 id: e.id,
                 title: e.title,
                 type: e.type,
@@ -328,6 +473,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 date: e.date,
                 time: e.time,
                 venue: e.venue,
+                club: CLUBS.find((clubName) => clubName === e.club) ?? CLUBS[0],
+                coordinator: e.coordinator || e.staff?.name || 'Event Coordinator',
                 deadline: e.deadline,
                 capacity: e.capacity,
                 registeredCount: e.registeredCount,
@@ -353,52 +500,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }))
             );
           }
-          if (creditAccounts && creditAccounts.length > 0) {
-            const studentAcct = creditAccounts.find((a: any) => a.studentId === 'usr_student_1');
+          if (creditAccounts.length > 0) {
+            const studentAcct = creditAccounts.find((account) => account.studentId === 'usr_student_1');
             if (studentAcct) {
               setCreditBalance(studentAcct.currentBalance);
               if (studentAcct.transactions && studentAcct.transactions.length > 0) {
                 setCreditTransactions(
-                  studentAcct.transactions.map((t: any) => ({
-                    id: t.id,
-                    date: new Date(t.timestamp).toISOString().split('T')[0],
-                    amount: t.amount,
-                    type: t.type,
-                    description: t.description,
-                    eventId: t.eventId,
+                  studentAcct.transactions.map((transaction) => ({
+                    id: transaction.id,
+                    date: new Date(transaction.timestamp).toISOString().split('T')[0],
+                    amount: transaction.amount,
+                    type: transaction.type,
+                    description: transaction.description,
+                    eventId: transaction.eventId || undefined,
                   }))
                 );
               }
             }
           }
-          if (dbAnn && dbAnn.length > 0) {
+          setRegistrations(dbRegistrations.map((registration) => ({
+              id: registration.id,
+              eventId: registration.eventId,
+              eventTitle: registration.event.title,
+              studentId: registration.studentId,
+              studentName: registration.student.name,
+              registerNumber: registration.student.studentProfile?.registerNumber || registration.student.identifier,
+              department: registration.student.department,
+              bookingStatus: registration.bookingStatus === 'CONFIRMED'
+                ? 'Confirmed'
+                : registration.bookingStatus === 'CANCELLED' ? 'Cancelled' : 'Pending Approval',
+              paymentStatus: registration.paymentStatus === 'Paid' ? 'Paid'
+                : registration.paymentStatus === 'Credits Deducted' ? 'Credits Deducted' : 'Free',
+              amountOrCreditsPaid: registration.amountPaid || 'Free',
+              passCode: registration.passCode,
+              registeredAt: new Date(registration.registeredAt).toISOString().split('T')[0],
+              attended: registration.attendance?.attended ?? false,
+              managementApprovalRemarks: registration.bookingApproval?.remarks || undefined,
+            })));
+          if (dbAnn.length > 0) {
             setAnnouncements(
-              dbAnn.map((a: any) => ({
-                id: a.id,
-                title: a.title,
-                content: a.content,
-                category: a.category,
-                date: new Date(a.createdAt).toISOString().split('T')[0],
-                author: a.author,
+              dbAnn.map((announcement) => ({
+                id: announcement.id,
+                title: announcement.title,
+                content: announcement.content,
+                category: announcement.category,
+                date: new Date(announcement.createdAt).toISOString().split('T')[0],
+                author: announcement.author,
               }))
             );
           }
-          if (dbCerts && dbCerts.length > 0) {
+          if (dbCerts.length > 0) {
             setCertificates(
-              dbCerts.map((c: any) => ({
-                id: c.id,
-                verificationId: c.verificationId,
-                eventId: c.eventId,
-                eventTitle: c.eventTitle || 'Certified University Event',
-                studentId: c.studentId,
-                studentName: c.studentName,
-                registerNumber: c.registerNumber,
-                issueDate: c.issueDate,
-                department: c.department,
-                gradeOrRemarks: c.gradeOrRemarks,
+              dbCerts.map((certificate) => ({
+                id: certificate.id,
+                verificationId: certificate.verificationId,
+                eventId: certificate.eventId,
+                eventTitle: certificate.eventTitle || 'Certified University Event',
+                studentId: certificate.studentId,
+                studentName: certificate.studentName,
+                registerNumber: certificate.registerNumber,
+                issueDate: certificate.issueDate,
+                department: certificate.department,
+                gradeOrRemarks: certificate.gradeOrRemarks,
               }))
             );
           }
+          setWorkspaceEventIds(json.data.workspaces.map((workspace) => workspace.eventId));
+          setWorkspaceItems(
+            json.data.workspaces.flatMap((workspace) =>
+              workspace.items.map((item) => ({
+                id: item.id,
+                eventId: workspace.eventId,
+                type: item.type as WorkspaceItemType,
+                title: item.title,
+                content: item.content,
+                url: item.url || undefined,
+                author: item.author,
+                createdAt: item.createdAt,
+              }))
+            )
+          );
         }
       } catch (err) {
         console.warn('Fallback to local state:', err);
@@ -420,6 +601,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const raiseEvent: AppContextType['raiseEvent'] = (eventData) => {
+    if (!isVenueTimeAvailable(eventData, events)) {
+      return {
+        success: false,
+        message: 'That venue is already requested for an overlapping event. Choose another venue or time.',
+      };
+    }
+
     const newEvent: EventItem = {
       ...eventData,
       id: `evt_${Date.now()}`,
@@ -441,8 +629,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         action: 'CREATE_PROPOSAL',
         ...eventData,
         staffId: currentUser.id,
+        actorName: currentUser.name,
+        actorRole: currentRole,
       }),
-    }).catch(console.error);
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save event proposal.');
+        if (result.event?.id) {
+          setEvents((previous) => previous.map((event) => event.id === newEvent.id ? { ...event, id: result.event.id } : event));
+        }
+      })
+      .catch((error: unknown) => console.error('Could not persist event proposal:', error));
+    return { success: true, message: `Event "${newEvent.title}" submitted for academic approval.` };
   };
 
   const updateEvent: AppContextType['updateEvent'] = (id, updates) => {
@@ -453,6 +652,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const reviewEvent: AppContextType['reviewEvent'] = (id, status, comments) => {
+    const event = events.find((item) => item.id === id);
+    if (status === 'Approved' && event && !isVenueTimeAvailable(event, events, id)) {
+      logAction('EVENT_APPROVAL_BLOCKED', `Venue conflict prevented approval for "${event.title}".`);
+      return {
+        success: false,
+        message: 'Approval blocked: another pending or approved event overlaps this venue and time.',
+      };
+    }
+
     setEvents((prev) =>
       prev.map((e) => {
         if (e.id === id) {
@@ -466,7 +674,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return e;
       })
     );
+    if (status === 'Approved') {
+      setWorkspaceEventIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    }
     logAction('EVENT_REVIEWED', `Marked event "${id}" as ${status}. Notes: ${comments || 'None'}`);
+    fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'REVIEW_EVENT',
+        eventId: id,
+        status: status.toUpperCase().replace(/ /g, '_'),
+        remarks: comments,
+        reviewerId: currentUser.id,
+        reviewerName: currentUser.name,
+      }),
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save event decision.');
+      })
+      .catch((error: unknown) => console.error('Could not persist event decision:', error));
+    return { success: true, message: `Event ${status.toLowerCase()}.` };
   };
 
   const completeEvent: AppContextType['completeEvent'] = (id) => {
@@ -555,6 +784,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!evt.published || evt.status !== 'Approved') {
       return { success: false, message: 'This event is not published or approved for booking.' };
     }
+    if (!workspaceEventIds.includes(eventId)) {
+      return { success: false, message: 'This event workspace is not available yet.' };
+    }
 
     if (evt.registeredCount >= evt.capacity) {
       return { success: false, message: 'Event capacity is full. Registrations closed.' };
@@ -589,7 +821,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       paymentDesc = `₹${evt.fee}.00 (Demo Paid)`;
     }
 
-    const initialBookingStatus = evt.requiresStudentApproval ? 'Pending Approval' : 'Confirmed';
+    const initialBookingStatus = 'Confirmed';
     const passCode = `PASS-${DEFAULT_STUDENT_PROFILE.section}-${currentUser.identifier.slice(-4)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const newReg: Registration = {
@@ -614,11 +846,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
 
     logAction('EVENT_REGISTERED', `Student ${currentUser.name} (${currentUser.identifier}) booked "${evt.title}"`);
+    fetch('/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'BOOK_EVENT', eventId, studentId: currentUser.id, paymentMethod }),
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save event registration.');
+      })
+      .catch((error: unknown) => console.error('Could not persist event registration:', error));
     return {
       success: true,
-      message: evt.requiresStudentApproval
-        ? 'Registration submitted! Waiting for management approval.'
-        : 'Registration confirmed! Digital Pass is now available.',
+      message: 'Registration confirmed! You can now access the event workspace and digital pass.',
     };
   };
 
@@ -668,11 +908,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const addWorkspaceItem: AppContextType['addWorkspaceItem'] = (eventId, type, title, content, url) => {
+    if (!workspaceEventIds.includes(eventId)) {
+      throw new Error('Workspace items can only be added after event approval.');
+    }
+    const item: WorkspaceItem = {
+      id: `workspace_item_${Date.now()}`,
+      eventId,
+      type,
+      title: title.trim(),
+      content: content.trim(),
+      url: url?.trim() || undefined,
+      author: currentUser.name,
+      createdAt: new Date().toISOString(),
+    };
+    setWorkspaceItems((previous) => [item, ...previous]);
+    logAction('WORKSPACE_ITEM_ADDED', `Added ${type.toLowerCase()} "${item.title}" to an event workspace.`);
+    fetch('/api/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventId,
+        type,
+        title: item.title,
+        content: item.content,
+        url: item.url,
+        author: item.author,
+      }),
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save workspace item.');
+      })
+      .catch((error: unknown) => console.error('Could not persist workspace item:', error));
+  };
+
   return (
     <AppContext.Provider
       value={{
         currentRole,
         setCurrentRole,
+        activeClub,
+        setActiveClub,
         currentUser,
         studentProfile: DEFAULT_STUDENT_PROFILE,
         events,
@@ -682,6 +959,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         announcements,
         certificates,
         auditLogs,
+        workspaceEventIds,
+        workspaceItems,
         raiseEvent,
         updateEvent,
         reviewEvent,
@@ -692,6 +971,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cancelBooking,
         reviewBooking,
         toggleEventPublish,
+        addWorkspaceItem,
       }}
     >
       {children}

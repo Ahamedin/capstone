@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   STUDENT
   STAFF
+  CLUB
   MANAGEMENT
 }
 
@@ -45,24 +46,32 @@ enum AnnouncementCategory {
   GENERAL
 }
 
+enum WorkspaceItemType {
+  ANNOUNCEMENT
+  PROBLEM_STATEMENT
+  RESOURCE
+  RESULT
+}
+
 model User {
-  id           String          @id @default(uuid())
-  email        String          @unique
-  identifier   String          @unique // Reg No (e.g. 9923008152) or Staff ID
+  id           String   @id @default(uuid())
+  email        String   @unique
+  identifier   String   @unique // Reg No (e.g. 9923008152) or Staff ID
   name         String
   passwordHash String?
-  role         Role            @default(STUDENT)
+  role         Role     @default(STUDENT)
   department   String
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  studentProfile StudentProfile?
-  staffProfile   StaffProfile?
-  eventsCreated  Event[]         @relation("StaffEvents")
-  registrations  EventRegistration[]
-  creditAccount  CreditAccount?
-  approvalsGiven EventApproval[] @relation("ReviewerApprovals")
-  auditLogs      AuditLog[]
+  studentProfile       StudentProfile?
+  staffProfile         StaffProfile?
+  eventsCreated        Event[]             @relation("StaffEvents")
+  registrations        EventRegistration[]
+  workspaceMemberships WorkspaceMember[]
+  creditAccount        CreditAccount?
+  approvalsGiven       EventApproval[]     @relation("ReviewerApprovals")
+  auditLogs            AuditLog[]
 
   @@index([identifier])
   @@index([role])
@@ -99,36 +108,39 @@ model StaffProfile {
 }
 
 model Event {
-  id                      String            @id @default(uuid())
+  id                      String      @id @default(uuid())
   title                   String
-  type                    String            // PRBM Statement, Attendance, Marks, Timings, Hackathon, Workshop, Seminar
-  description             String            @db.Text
-  date                    String            // YYYY-MM-DD
-  time                    String            // 09:00 AM - 04:00 PM
+  type                    String // PRBM Statement, Attendance, Marks, Timings, Hackathon, Workshop, Seminar
+  description             String      @db.Text
+  date                    String // YYYY-MM-DD
+  time                    String // 09:00 AM - 04:00 PM
   venue                   String
+  club                    String      @default("Coding Club")
+  coordinator             String      @default("")
   deadline                String
-  capacity                Int               @default(60)
-  registeredCount         Int               @default(0)
-  fee                     Decimal           @default(0.0) @db.Decimal(10, 2)
-  creditRequirement       Int               @default(0)
-  creditsAwarded          Int               @default(1)
+  capacity                Int         @default(60)
+  registeredCount         Int         @default(0)
+  fee                     Decimal     @default(0.0) @db.Decimal(10, 2)
+  creditRequirement       Int         @default(0)
+  creditsAwarded          Int         @default(1)
   supportingDocsUrl       String?
-  status                  EventStatus       @default(PENDING)
-  managementComments      String?           @db.Text
-  published               Boolean           @default(false)
-  isCompleted             Boolean           @default(false)
+  status                  EventStatus @default(PENDING)
+  managementComments      String?     @db.Text
+  published               Boolean     @default(false)
+  isCompleted             Boolean     @default(false)
   completionDate          String?
-  requiresStudentApproval Boolean           @default(false)
+  requiresStudentApproval Boolean     @default(false)
 
-  staffId                 String
-  staff                   User              @relation("StaffEvents", fields: [staffId], references: [id])
+  staffId String
+  staff   User   @relation("StaffEvents", fields: [staffId], references: [id])
 
-  approvals               EventApproval[]
-  registrations           EventRegistration[]
-  certificates            Certificate[]
+  approvals     EventApproval[]
+  registrations EventRegistration[]
+  certificates  Certificate[]
+  workspace     EventWorkspace?
 
-  createdAt               DateTime          @default(now())
-  updatedAt               DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([status])
   @@index([published])
@@ -136,38 +148,73 @@ model Event {
 }
 
 model EventApproval {
-  id          String      @id @default(uuid())
-  eventId     String
-  event       Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  reviewerId  String
-  reviewer    User        @relation("ReviewerApprovals", fields: [reviewerId], references: [id])
-  status      EventStatus
-  remarks     String?     @db.Text
-  reviewedAt  DateTime    @default(now())
+  id         String      @id @default(uuid())
+  eventId    String
+  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer   User        @relation("ReviewerApprovals", fields: [reviewerId], references: [id])
+  status     EventStatus
+  remarks    String?     @db.Text
+  reviewedAt DateTime    @default(now())
 
   @@index([eventId])
   @@index([reviewerId])
 }
 
 model EventRegistration {
-  id               String         @id @default(uuid())
-  eventId          String
-  event            Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  studentId        String
-  student          User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  bookingStatus    BookingStatus  @default(CONFIRMED)
-  paymentStatus    String         @default("Free") // Paid, Credits Deducted, Free
-  amountPaid       String?
-  passCode         String         @unique
-  registeredAt     DateTime       @default(now())
+  id            String        @id @default(uuid())
+  eventId       String
+  event         Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bookingStatus BookingStatus @default(CONFIRMED)
+  paymentStatus String        @default("Free") // Paid, Credits Deducted, Free
+  amountPaid    String?
+  passCode      String        @unique
+  registeredAt  DateTime      @default(now())
 
-  attendance       Attendance?
-  paymentRecord    Payment?
-  bookingApproval  BookingApproval?
+  attendance          Attendance?
+  paymentRecord       Payment?
+  bookingApproval     BookingApproval?
+  workspaceMembership WorkspaceMember?
 
   @@unique([eventId, studentId])
   @@index([eventId])
   @@index([studentId])
+}
+
+model EventWorkspace {
+  id        String            @id @default(uuid())
+  eventId   String            @unique
+  event     Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  members   WorkspaceMember[]
+  items     WorkspaceItem[]
+  createdAt DateTime          @default(now())
+}
+
+model WorkspaceMember {
+  id             String            @id @default(uuid())
+  workspaceId    String
+  workspace      EventWorkspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  registrationId String            @unique
+  registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  joinedAt       DateTime          @default(now())
+}
+
+model WorkspaceItem {
+  id          String            @id @default(uuid())
+  workspaceId String
+  workspace   EventWorkspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type        WorkspaceItemType
+  title       String
+  content     String            @db.Text
+  url         String?
+  author      String
+  createdAt   DateTime          @default(now())
+
+  @@index([workspaceId, createdAt])
 }
 
 model BookingApproval {

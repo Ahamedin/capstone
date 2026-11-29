@@ -1,8 +1,20 @@
 import { NextResponse } from 'next/server';
+import { EventStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
+    const approvedEvents = await prisma.event.findMany({
+      where: { status: EventStatus.APPROVED },
+      select: { id: true },
+    });
+    if (approvedEvents.length > 0) {
+      await prisma.eventWorkspace.createMany({
+        data: approvedEvents.map(({ id }) => ({ eventId: id })),
+        skipDuplicates: true,
+      });
+    }
+
     const [
       users,
       events,
@@ -11,6 +23,7 @@ export async function GET() {
       announcements,
       certificates,
       auditLogs,
+      workspaces,
     ] = await Promise.all([
       prisma.user.findMany({
         include: {
@@ -52,6 +65,9 @@ export async function GET() {
       prisma.auditLog.findMany({
         orderBy: { timestamp: 'desc' },
       }),
+      prisma.eventWorkspace.findMany({
+        include: { items: { orderBy: { createdAt: 'desc' } } },
+      }),
     ]);
 
     return NextResponse.json({
@@ -64,12 +80,14 @@ export async function GET() {
         announcements,
         certificates,
         auditLogs,
+        workspaces,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error fetching data from Aiven PostgreSQL:', error);
+    const message = error instanceof Error ? error.message : 'Database connection error';
     return NextResponse.json(
-      { success: false, error: error.message || 'Database connection error' },
+      { success: false, error: message },
       { status: 500 }
     );
   }

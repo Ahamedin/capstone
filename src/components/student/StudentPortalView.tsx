@@ -19,7 +19,8 @@ import {
   X,
   ExternalLink,
 } from 'lucide-react';
-import { EventItem } from '@/types';
+import { CertificateItem, EventItem, Registration, WorkspaceItemType } from '@/types';
+import EventWorkspace from '@/components/shared/EventWorkspace';
 
 interface StudentPortalViewProps {
   activeTab: string;
@@ -36,6 +37,9 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
     certificates,
     bookEvent,
     cancelBooking,
+    workspaceEventIds,
+    workspaceItems,
+    addWorkspaceItem,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,8 +47,9 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
   const [bookingModalEvent, setBookingModalEvent] = useState<EventItem | null>(null);
   const [paymentChoice, setPaymentChoice] = useState<'credits' | 'fee'>('credits');
   const [bookingMessage, setBookingMessage] = useState<{ text: string; isError: boolean } | null>(null);
-  const [viewingPass, setViewingPass] = useState<any | null>(null);
-  const [viewingCert, setViewingCert] = useState<any | null>(null);
+  const [viewingPass, setViewingPass] = useState<Registration | null>(null);
+  const [viewingCert, setViewingCert] = useState<CertificateItem | null>(null);
+  const [workspaceEventId, setWorkspaceEventId] = useState<string | null>(null);
 
   // Filter approved & published events for students
   const publishedEvents = events.filter((e) => e.published && e.status === 'Approved');
@@ -316,7 +321,7 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
                     <span className="text-[10px] font-bold uppercase tracking-wider bg-sky-100 text-sky-800 px-2 py-0.5 rounded">
                       {evt.type}
                     </span>
-                    <span className="text-xs font-semibold text-slate-500">{evt.department}</span>
+                    <span className="text-xs font-semibold text-slate-500">{evt.club}</span>
                   </div>
 
                   <h3 className="text-sm font-bold text-slate-900 leading-snug line-clamp-2">
@@ -520,6 +525,29 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
      4. MY BOOKINGS VIEW
   -------------------------------------------------------------- */
   if (activeTab === 'my_bookings') {
+    const workspaceEvent = events.find((event) => event.id === workspaceEventId);
+    const hasConfirmedRegistration = myRegistrations.some(
+      (registration) => registration.eventId === workspaceEventId && registration.bookingStatus === 'Confirmed'
+    );
+    if (workspaceEvent && hasConfirmedRegistration && workspaceEventIds.includes(workspaceEvent.id)) {
+      return (
+        <EventWorkspace
+          event={workspaceEvent}
+          items={workspaceItems.filter((item) => item.eventId === workspaceEvent.id)}
+          memberCount={registrations.filter((registration) => registration.eventId === workspaceEvent.id && registration.bookingStatus === 'Confirmed').length}
+          attendance={{
+            total: registrations.filter((registration) => registration.eventId === workspaceEvent.id && registration.bookingStatus === 'Confirmed').length,
+            present: registrations.filter((registration) => registration.eventId === workspaceEvent.id && registration.bookingStatus === 'Confirmed' && registration.attended).length,
+          }}
+          canManage={false}
+          onAdd={(itemType: WorkspaceItemType, title: string, content: string, url?: string) =>
+            addWorkspaceItem(workspaceEvent.id, itemType, title, content, url)
+          }
+          onBack={() => setWorkspaceEventId(null)}
+        />
+      );
+    }
+
     return (
       <div className="space-y-4">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
@@ -530,7 +558,7 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
 
           {myRegistrations.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-xs">
-              You haven't booked any events yet. Check the Browse Events tab!
+              You haven&apos;t booked any events yet. Check the Browse Events tab!
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -572,12 +600,22 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
                       <td className="px-4 py-3 text-slate-500">{reg.registeredAt}</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         {reg.bookingStatus === 'Confirmed' && (
-                          <button
-                            onClick={() => setViewingPass(reg)}
-                            className="bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-semibold text-[11px]"
-                          >
-                            Digital Pass
-                          </button>
+                          <>
+                            <button
+                              onClick={() => setViewingPass(reg)}
+                              className="bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-semibold text-[11px]"
+                            >
+                              Digital Pass
+                            </button>
+                            {workspaceEventIds.includes(reg.eventId) && (
+                              <button
+                                onClick={() => setWorkspaceEventId(reg.eventId)}
+                                className="rounded border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                Event workspace
+                              </button>
+                            )}
+                          </>
                         )}
                         {reg.bookingStatus !== 'Cancelled' && (
                           <button

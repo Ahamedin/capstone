@@ -20,6 +20,9 @@ import {
   Plus,
 } from 'lucide-react';
 import { EventItem, EventType } from '@/types';
+import { CLUBS, WorkspaceItemType } from '@/types';
+import EventWorkspace from '@/components/shared/EventWorkspace';
+import { isVenueTimeAvailable, parseTimeRange } from '@/lib/venue-availability';
 
 interface StaffPortalViewProps {
   activeTab: string;
@@ -28,6 +31,8 @@ interface StaffPortalViewProps {
 export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
   const {
     currentUser,
+    currentRole,
+    activeClub,
     events,
     registrations,
     raiseEvent,
@@ -35,16 +40,22 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
     completeEvent,
     toggleAttendance,
     generateCertificates,
+    workspaceEventIds,
+    workspaceItems,
+    addWorkspaceItem,
   } = useApp();
 
   // Form State for "Raise Approval"
   const [title, setTitle] = useState('');
   const [type, setType] = useState<EventType>('PRBM Statement');
   const [description, setDescription] = useState('');
-  const [date, setDate] = useState('2026-11-20');
-  const [time, setTime] = useState('10:00 AM - 01:00 PM');
+  const [date, setDate] = useState('2026-12-10');
+  const [startTime, setStartTime] = useState('10:00');
+  const [endTime, setEndTime] = useState('13:00');
+  const [club, setClub] = useState<(typeof CLUBS)[number]>(CLUBS[0]);
+  const [coordinator, setCoordinator] = useState(currentUser.name);
   const [venue, setVenue] = useState('Computing Lab 2');
-  const [deadline, setDeadline] = useState('2026-11-17');
+  const [deadline, setDeadline] = useState('2026-12-05');
   const [capacity, setCapacity] = useState(60);
   const [fee, setFee] = useState(0);
   const [creditRequirement, setCreditRequirement] = useState(0);
@@ -52,6 +63,8 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
   const [requiresStudentApproval, setRequiresStudentApproval] = useState(false);
   const [supportingDocsUrl, setSupportingDocsUrl] = useState('');
   const [formSuccessMessage, setFormSuccessMessage] = useState('');
+  const [formErrorMessage, setFormErrorMessage] = useState('');
+  const [workspaceEventId, setWorkspaceEventId] = useState<string | null>(null);
 
   // Editing state for "Changes Requested"
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -69,7 +82,18 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
 
   const handleSubmitProposal = (e: React.FormEvent) => {
     e.preventDefault();
+    const time = `${startTime} - ${endTime}`;
+    const eventClub = currentRole === 'CLUB' ? activeClub : club;
+    if (startTime >= endTime) {
+      setFormErrorMessage('End time must be after start time.');
+      return;
+    }
+
     if (editingEventId) {
+      if (!isVenueTimeAvailable({ date, time, venue, status: 'Pending' }, events, editingEventId)) {
+        setFormErrorMessage('That venue is already requested for an overlapping event. Choose another venue or time.');
+        return;
+      }
       updateEvent(editingEventId, {
         title,
         type,
@@ -77,6 +101,8 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
         date,
         time,
         venue,
+        club: eventClub,
+        coordinator,
         deadline,
         capacity,
         fee,
@@ -90,13 +116,15 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
       setFormSuccessMessage(`Proposal "${title}" revised and resubmitted to Management!`);
       setEditingEventId(null);
     } else {
-      raiseEvent({
+      const result = raiseEvent({
         title,
         type,
         description,
         date,
         time,
         venue,
+        club: eventClub,
+        coordinator,
         deadline,
         capacity,
         fee,
@@ -109,12 +137,17 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
         staffName: currentUser.name,
         department: currentUser.department,
       });
+      if (!result.success) {
+        setFormErrorMessage(result.message);
+        return;
+      }
       setFormSuccessMessage(`Event proposal "${title}" successfully submitted for Dean/Admin approval!`);
     }
 
     // Reset Form
     setTitle('');
     setDescription('');
+    setFormErrorMessage('');
     setTimeout(() => setFormSuccessMessage(''), 4000);
   };
 
@@ -124,8 +157,12 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
     setType(evt.type);
     setDescription(evt.description);
     setDate(evt.date);
-    setTime(evt.time);
+    const timeRange = parseTimeRange(evt.time);
+    setStartTime(timeRange ? `${String(Math.floor(timeRange.start / 60)).padStart(2, '0')}:${String(timeRange.start % 60).padStart(2, '0')}` : '10:00');
+    setEndTime(timeRange ? `${String(Math.floor(timeRange.end / 60)).padStart(2, '0')}:${String(timeRange.end % 60).padStart(2, '0')}` : '13:00');
     setVenue(evt.venue);
+    setClub(evt.club);
+    setCoordinator(evt.coordinator);
     setDeadline(evt.deadline);
     setCapacity(evt.capacity);
     setFee(evt.fee);
@@ -225,6 +262,26 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
      2. WORKSPACE & MY EVENTS
   -------------------------------------------------------------- */
   if (activeTab === 'workspace' || activeTab === 'my_events') {
+    const selectedWorkspaceEvent = staffEvents.find((event) => event.id === workspaceEventId);
+    if (activeTab === 'workspace' && selectedWorkspaceEvent && workspaceEventIds.includes(selectedWorkspaceEvent.id)) {
+      return (
+        <EventWorkspace
+          event={selectedWorkspaceEvent}
+          items={workspaceItems.filter((item) => item.eventId === selectedWorkspaceEvent.id)}
+          memberCount={registrations.filter((registration) => registration.eventId === selectedWorkspaceEvent.id && registration.bookingStatus === 'Confirmed').length}
+          attendance={{
+            total: registrations.filter((registration) => registration.eventId === selectedWorkspaceEvent.id && registration.bookingStatus === 'Confirmed').length,
+            present: registrations.filter((registration) => registration.eventId === selectedWorkspaceEvent.id && registration.bookingStatus === 'Confirmed' && registration.attended).length,
+          }}
+          canManage
+          onAdd={(itemType: WorkspaceItemType, itemTitle: string, content: string, url?: string) =>
+            addWorkspaceItem(selectedWorkspaceEvent.id, itemType, itemTitle, content, url)
+          }
+          onBack={() => setWorkspaceEventId(null)}
+        />
+      );
+    }
+
     return (
       <div className="space-y-4">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
@@ -267,11 +324,20 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                       <span>📅 Date: {evt.date}</span>
                       <span>⏰ Slot: {evt.time}</span>
                       <span>📍 Venue: {evt.venue}</span>
+                      <span>🏷 Club: {evt.club}</span>
                       <span>👥 Bookings: {evt.registeredCount} / {evt.capacity}</span>
                     </div>
                   </div>
 
                   <div className="flex md:flex-col items-end justify-between gap-2 shrink-0">
+                    {activeTab === 'workspace' && workspaceEventIds.includes(evt.id) && (
+                      <button
+                        onClick={() => setWorkspaceEventId(evt.id)}
+                        className="rounded bg-sky-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-800"
+                      >
+                        Open workspace
+                      </button>
+                    )}
                     {evt.status === 'Changes Requested' && (
                       <button
                         onClick={() => handleEditProposal(evt)}
@@ -317,9 +383,39 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
               ✓ {formSuccessMessage}
             </div>
           )}
+          {formErrorMessage && (
+            <div className="border-b border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-800">
+              {formErrorMessage}
+            </div>
+          )}
 
           <form onSubmit={handleSubmitProposal} className="p-6 md:p-8 space-y-6 text-sm">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
+                  Club <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={currentRole === 'CLUB' ? activeClub : club}
+                  disabled={currentRole === 'CLUB'}
+                  onChange={(e) => setClub(e.target.value as (typeof CLUBS)[number])}
+                  className="w-full rounded-lg border border-slate-300 p-3 text-sm shadow-sm focus:border-sky-500 focus:outline-none"
+                >
+                  {CLUBS.map((clubName) => <option key={clubName} value={clubName}>{clubName}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
+                  Event Coordinator <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  required
+                  value={coordinator}
+                  onChange={(e) => setCoordinator(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 p-3 text-sm shadow-sm focus:border-sky-500 focus:outline-none"
+                />
+              </div>
               <div className="col-span-2">
                 <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
                   Event Title <span className="text-rose-500">*</span>
@@ -381,18 +477,27 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                 />
               </div>
 
-              <div>
+              <div className="grid grid-cols-2 gap-3">
                 <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
-                  Time Slot <span className="text-rose-500">*</span>
+                  Start time <span className="text-rose-500">*</span>
+                  <input
+                    type="time"
+                    required
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm shadow-sm focus:border-sky-500 focus:outline-none"
+                  />
                 </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 09:30 AM - 04:30 PM"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="w-full p-3 text-sm md:text-base border border-slate-300 rounded-lg focus:border-sky-500 focus:outline-none shadow-sm"
-                />
+                <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
+                  End time <span className="text-rose-500">*</span>
+                  <input
+                    type="time"
+                    required
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm shadow-sm focus:border-sky-500 focus:outline-none"
+                  />
+                </label>
               </div>
 
               <div>

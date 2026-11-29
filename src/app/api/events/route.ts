@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { EventStatus } from '@prisma/client';
+import { EventStatus, Role } from '@prisma/client';
+import { isVenueTimeAvailable, parseTimeRange } from '@/lib/venue-availability';
+import { CLUBS } from '@/types';
 
 export async function POST(req: Request) {
   try {
@@ -16,6 +18,8 @@ export async function POST(req: Request) {
         date,
         time,
         venue,
+        club,
+        coordinator,
         deadline,
         capacity,
         fee,
@@ -23,7 +27,34 @@ export async function POST(req: Request) {
         creditsAwarded,
         requiresStudentApproval,
         staffId,
+        actorName,
+        actorRole,
       } = payload;
+
+      if (!title?.trim() || !description?.trim() || !coordinator?.trim() || !venue?.trim()) {
+        return NextResponse.json({ success: false, error: 'Complete all required event details.' }, { status: 400 });
+      }
+      if (!CLUBS.some((clubName) => clubName === club)) {
+        return NextResponse.json({ success: false, error: 'Choose one of the registered clubs.' }, { status: 400 });
+      }
+      if (!parseTimeRange(time)) {
+        return NextResponse.json({ success: false, error: 'Enter a valid start and end time.' }, { status: 400 });
+      }
+      const requestedCapacity = Number(capacity);
+      if (!Number.isInteger(requestedCapacity) || requestedCapacity < 1) {
+        return NextResponse.json({ success: false, error: 'Maximum participants must be a positive whole number.' }, { status: 400 });
+      }
+
+      const venueEvents = await prisma.event.findMany({
+        where: { date, status: { in: [EventStatus.PENDING, EventStatus.APPROVED] } },
+        select: { id: true, date: true, time: true, venue: true, status: true },
+      });
+      if (!isVenueTimeAvailable({ date, time, venue, status: 'PENDING' }, venueEvents)) {
+        return NextResponse.json(
+          { success: false, error: 'That venue is already requested for an overlapping event. Choose another venue or time.' },
+          { status: 409 }
+        );
+      }
 
       const newEvent = await prisma.event.create({
         data: {
@@ -33,6 +64,8 @@ export async function POST(req: Request) {
           date,
           time,
           venue,
+          club,
+          coordinator,
           deadline,
           capacity: Number(capacity),
           fee: Number(fee || 0),
@@ -48,8 +81,8 @@ export async function POST(req: Request) {
         data: {
           action: 'RAISE_EVENT_PROPOSAL',
           actorId: staffId,
-          actorName: 'Faculty Member',
-          actorRole: 'STAFF',
+          actorName: actorName || 'Faculty Member',
+          actorRole: actorRole === Role.CLUB ? Role.CLUB : Role.STAFF,
           details: `Submitted proposal "${title}" for Dean approval.`,
         },
       });
@@ -61,13 +94,39 @@ export async function POST(req: Request) {
     if (action === 'REVIEW_EVENT') {
       const { eventId, status, remarks, reviewerId, reviewerName } = payload;
 
-      const updated = await prisma.event.update({
-        where: { id: eventId },
-        data: {
-          status: status as EventStatus,
-          managementComments: remarks,
-          published: status === 'APPROVED',
-        },
+      if (!Object.values(EventStatus).includes(status as EventStatus)) {
+        return NextResponse.json({ success: false, error: 'Invalid event decision.' }, { status: 400 });
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const event = await tx.event.findUnique({ where: { id: eventId } });
+        if (!event) throw new Error('Event not found.');
+        if (
+          status === EventStatus.APPROVED &&
+          !isVenueTimeAvailable(event, await tx.event.findMany({
+            where: { date: event.date, status: { in: [EventStatus.PENDING, EventStatus.APPROVED] } },
+            select: { id: true, date: true, time: true, venue: true, status: true },
+          }), event.id)
+        ) {
+          throw new Error('Venue conflict: another pending or approved event overlaps this time slot.');
+        }
+
+        const approvedEvent = await tx.event.update({
+          where: { id: eventId },
+          data: {
+            status: status as EventStatus,
+            managementComments: remarks,
+            published: status === EventStatus.APPROVED,
+          },
+        });
+        if (status === EventStatus.APPROVED) {
+          await tx.eventWorkspace.upsert({
+            where: { eventId },
+            create: { eventId },
+            update: {},
+          });
+        }
+        return approvedEvent;
       });
 
       await prisma.auditLog.create({
@@ -111,8 +170,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error handling event action:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Unexpected event action error.';
+    return NextResponse.json({ success: false, error: message }, { status: message.startsWith('Venue conflict') ? 409 : 500 });
   }
 }

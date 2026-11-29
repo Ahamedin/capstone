@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Role } from '@/types';
+import { CLUBS, Role } from '@/types';
 import {
   Menu,
   X,
@@ -29,7 +29,7 @@ interface AppShellProps {
 }
 
 export default function AppShell({ children }: AppShellProps) {
-  const { currentRole, setCurrentRole, currentUser } = useApp();
+  const { currentRole, setCurrentRole, currentUser, activeClub, setActiveClub } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
 
@@ -57,6 +57,14 @@ export default function AppShell({ children }: AppShellProps) {
       { id: 'my_events', label: 'My Events', icon: Calendar, badge: '' },
       { id: 'event_completion', label: 'Event Completion', icon: CheckCircle, badge: '' },
       { id: 'certificate_mgmt', label: 'E-Certificate Mgmt', icon: Award, badge: '' },
+    ],
+    CLUB: [
+      { id: 'dashboard', label: 'Dashboard', icon: Layers, badge: '' },
+      { id: 'workspace', label: 'Workspace', icon: SlidersHorizontal, badge: '' },
+      { id: 'raise_approval', label: 'Create Event', icon: Send, badge: 'Form' },
+      { id: 'my_events', label: 'My Events', icon: Calendar, badge: '' },
+      { id: 'event_completion', label: 'Attendance', icon: CheckCircle, badge: '' },
+      { id: 'certificate_mgmt', label: 'Certificates', icon: Award, badge: '' },
     ],
     MANAGEMENT: [
       { id: 'dashboard', label: 'Dashboard', icon: Layers, badge: '' },
@@ -119,6 +127,26 @@ export default function AppShell({ children }: AppShellProps) {
                 {role === 'STUDENT' ? 'Student' : role === 'STAFF' ? 'Staff' : 'Management'}
               </button>
             ))}
+            <button
+              onClick={() => setCurrentRole('CLUB')}
+              className={`px-4 py-1.5 text-xs md:text-sm font-bold rounded-lg transition-all ${
+                currentRole === 'CLUB'
+                  ? 'bg-white text-sky-900 shadow-md scale-105'
+                  : 'text-white/85 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Club
+            </button>
+            {currentRole === 'CLUB' && (
+              <select
+                value={activeClub}
+                onChange={(event) => setActiveClub(event.target.value as (typeof CLUBS)[number])}
+                aria-label="Select club account"
+                className="ml-1 rounded-lg border border-white/30 bg-sky-800 px-2 py-1.5 text-xs font-semibold text-white"
+              >
+                {CLUBS.map((club) => <option key={club} value={club} className="text-slate-900">{club}</option>)}
+              </select>
+            )}
           </div>
 
           {/* Right: User Profile & Identity Pill */}
@@ -133,8 +161,19 @@ export default function AppShell({ children }: AppShellProps) {
               >
                 <option value="STUDENT">Student</option>
                 <option value="STAFF">Staff</option>
+                <option value="CLUB">Club</option>
                 <option value="MANAGEMENT">Management</option>
               </select>
+              {currentRole === 'CLUB' && (
+                <select
+                  value={activeClub}
+                  onChange={(event) => setActiveClub(event.target.value as (typeof CLUBS)[number])}
+                  aria-label="Select club account"
+                  className="mt-1 max-w-32 rounded-lg border border-white/30 bg-sky-800 px-2 py-1 text-xs text-white"
+                >
+                  {CLUBS.map((club) => <option key={club} value={club} className="text-slate-900">{club}</option>)}
+                </select>
+              )}
             </div>
 
             {/* Profile Avatar Pill */}
@@ -147,7 +186,7 @@ export default function AppShell({ children }: AppShellProps) {
                   {currentUser.identifier}
                 </div>
                 <div className="text-xs text-sky-100 font-medium leading-tight hidden sm:block">
-                  {currentRole === 'STUDENT' ? 'Student' : currentRole === 'STAFF' ? 'Faculty' : 'Admin'}
+                  {currentRole === 'STUDENT' ? 'Student' : currentRole === 'STAFF' ? 'Faculty' : currentRole === 'CLUB' ? 'Club Organizer' : 'Admin'}
                 </div>
               </div>
             </div>
@@ -173,6 +212,8 @@ export default function AppShell({ children }: AppShellProps) {
                   ? 'Student Portal'
                   : currentRole === 'STAFF'
                   ? 'Faculty Portal'
+                  : currentRole === 'CLUB'
+                  ? 'Club Portal'
                   : 'Management Admin'}
               </span>
             </div>
@@ -180,8 +221,10 @@ export default function AppShell({ children }: AppShellProps) {
               className={`text-xs font-black px-2 py-1 rounded-md ${
                 currentRole === 'STUDENT'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : currentRole === 'STAFF'
+                  :                   currentRole === 'STAFF'
                   ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                    : currentRole === 'CLUB'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                   : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
               }`}
             >

@@ -60,9 +60,12 @@ export async function POST(req: Request) {
         }
 
         const passCode = `PASS-KLU-${Math.floor(1000 + Math.random() * 9000)}-${evt.id.slice(-4)}`;
-        const initialStatus = evt.requiresStudentApproval
-          ? BookingStatus.PENDING_APPROVAL
-          : BookingStatus.CONFIRMED;
+        const initialStatus = BookingStatus.CONFIRMED;
+        const workspace = await tx.eventWorkspace.upsert({
+          where: { eventId },
+          create: { eventId },
+          update: {},
+        });
 
         const registration = await tx.eventRegistration.create({
           data: {
@@ -75,6 +78,12 @@ export async function POST(req: Request) {
             attendance: {
               create: {
                 attended: false,
+              },
+            },
+            workspaceMembership: {
+              create: {
+                workspaceId: workspace.id,
+                studentId,
               },
             },
           },
@@ -93,8 +102,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error handling booking:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    const message = error instanceof Error ? error.message : 'Unexpected booking error.';
+    return NextResponse.json({ success: false, error: message }, { status: 400 });
   }
 }

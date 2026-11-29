@@ -8,10 +8,13 @@ A modern, responsive college event management system built with **Next.js 16 (Ap
 
 The application is running locally at **[http://localhost:3000](http://localhost:3000)**.
 
-Use the **Role Switcher** in the top navigation bar to toggle between the 3 portals:
+Use the **Role Switcher** in the top navigation bar to toggle between the portals:
 1. **Student** (`IKLASH AHAMED N` - Reg No: `9923008152`)
 2. **Staff / Faculty** (`Dr. S. Hemaswathi` - ID: `7373000708`)
-3. **Management / Dean** (`Dr. R. Venkataraman` - ID: `ADM-8801`)
+3. **Club Organizer** (select one of the four demo club accounts)
+4. **Management / Dean** (`Dr. R. Venkataraman` - ID: `ADM-8801`)
+
+This is a role-switching demo, not production authentication.
 
 ---
 
@@ -71,3 +74,26 @@ The project is connected to your **Aiven PostgreSQL Cloud Database**:
 * **Language:** TypeScript 5 (Strict Mode)
 * **Styling:** Tailwind CSS v4
 * **Icons:** Lucide React
+
+## Club Event Workflow
+
+1. A club coordinator submits an event request with the club, coordinator, date, time range, venue, category, and capacity.
+2. The portal rejects requests that overlap a pending or approved booking for the same venue.
+3. Academic management can approve, reject, or request changes. Approval publishes the event and creates its event workspace.
+4. Confirmed registrations are added as workspace members. Organizers can post announcements, problem statements, resources, and results; registered students can view workspace updates and attendance totals.
+5. Attendance and certificates remain available through the existing staff and student portal sections.
+
+The four selectable club names are configured in `src/types/index.ts`.
+
+## Local Aiven Configuration
+
+Create a root `.env` file and set `DATABASE_URL` to your Aiven PostgreSQL connection string with `sslmode=require`. Keep this file local; it is ignored by Git. Then apply the schema and seed demo data:
+
+```powershell
+npx prisma db push
+npx prisma generate
+npx prisma db seed
+npm run dev
+```
+
+The schema adds an event workspace, workspace membership, and workspace items. Do not seed a database containing data you need to preserve: the current seed script clears existing records first.

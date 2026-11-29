@@ -1,10 +1,15 @@
-export type Role = 'STUDENT' | 'STAFF' | 'MANAGEMENT';
+export type Role = 'STUDENT' | 'STAFF' | 'CLUB' | 'MANAGEMENT';
 
 export type EventStatus = 'Draft' | 'Pending' | 'Approved' | 'Rejected' | 'Changes Requested';
 
 export type EventType = 'PRBM Statement' | 'Attendance' | 'Marks' | 'Timings' | 'Hackathon' | 'Workshop' | 'Seminar';
 
 export type BookingStatus = 'Pending Approval' | 'Confirmed' | 'Cancelled';
+
+export type WorkspaceItemType = 'ANNOUNCEMENT' | 'PROBLEM_STATEMENT' | 'RESOURCE' | 'RESULT';
+
+export const CLUBS = ['AI & Data Science Club', 'Coding Club', 'Robotics Club', 'Cultural Club'] as const;
+export type ClubName = (typeof CLUBS)[number];
 
 export interface User {
   id: string;
@@ -39,6 +44,8 @@ export interface EventItem {
   date: string;
   time: string;
   venue: string;
+  club: ClubName;
+  coordinator: string;
   deadline: string;
   capacity: number;
   registeredCount: number;
@@ -55,6 +62,17 @@ export interface EventItem {
   staffName: string;
   department: string;
   published: boolean;
+}
+
+export interface WorkspaceItem {
+  id: string;
+  eventId: string;
+  type: WorkspaceItemType;
+  title: string;
+  content: string;
+  url?: string;
+  author: string;
+  createdAt: string;
 }
 
 export interface Registration {

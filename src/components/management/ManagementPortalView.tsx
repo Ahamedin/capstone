@@ -36,14 +36,16 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
 
   const [reviewRemarks, setReviewRemarks] = useState<Record<string, string>>({});
   const [activeReviewEvent, setActiveReviewEvent] = useState<EventItem | null>(null);
+  const [reviewNotice, setReviewNotice] = useState('');
 
   const pendingStaffProposals = events.filter((e) => e.status === 'Pending');
   const pendingStudentBookings = registrations.filter((r) => r.bookingStatus === 'Pending Approval');
 
-  const handleAction = (eventId: string, status: EventStatus) => {
-    const comments = reviewRemarks[eventId] || '';
-    reviewEvent(eventId, status, comments);
-    setActiveReviewEvent(null);
+  const handleAction = (eventId: string, status: EventStatus, remarks?: string) => {
+    const comments = remarks ?? reviewRemarks[eventId] ?? '';
+    const result = reviewEvent(eventId, status, comments);
+    setReviewNotice(result.message);
+    if (result.success) setActiveReviewEvent(null);
   };
 
   /* -------------------------------------------------------------
@@ -52,6 +54,11 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
   if (activeTab === 'dashboard') {
     return (
       <div className="space-y-6">
+        {reviewNotice && (
+          <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            {reviewNotice}
+          </div>
+        )}
         {/* Banner */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-slate-200">
           <div className="bg-[#17a2b8] text-white px-6 py-3.5 font-bold text-base md:text-lg flex items-center justify-between">
@@ -125,19 +132,15 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                   </div>
                   <div className="space-x-2">
                     <button
-                      onClick={() => reviewEvent(evt.id, 'Approved', 'Approved by Academic Dean.')}
+                      onClick={() => handleAction(evt.id, 'Approved')}
                       className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold"
                     >
                       Approve
                     </button>
                     <button
-                      onClick={() =>
-                        reviewEvent(
-                          evt.id,
-                          'Changes Requested',
-                          'Please adjust lab timing or provide updated syllabus.'
-                        )
-                      }
+                      onClick={() => {
+                        handleAction(evt.id, 'Changes Requested', 'Please adjust lab timing or provide updated syllabus.');
+                      }}
                       className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-bold"
                     >
                       Request Changes
@@ -158,6 +161,11 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
   if (activeTab === 'staff_approvals') {
     return (
       <div className="space-y-4">
+        {reviewNotice && (
+          <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            {reviewNotice}
+          </div>
+        )}
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
             <span>Staff Event Sanction & Review Bureau</span>
@@ -196,6 +204,12 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                         <span className="font-semibold text-slate-700">Faculty:</span> {evt.staffName}
                       </div>
                       <div>
+                        <span className="font-semibold text-slate-700">Club:</span> {evt.club}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-slate-700">Coordinator:</span> {evt.coordinator}
+                      </div>
+                      <div>
                         <span className="font-semibold text-slate-700">Date:</span> {evt.date}
                       </div>
                       <div>
@@ -220,7 +234,9 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                         <button
                           onClick={() => {
                             const note = prompt('Enter feedback / revision requirements for faculty:', 'Please provide budget approval and verify venue slot availability.');
-                            if (note) reviewEvent(evt.id, 'Changes Requested', note);
+                            if (note) {
+                              handleAction(evt.id, 'Changes Requested', note);
+                            }
                           }}
                           className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-bold shadow-sm"
                         >
@@ -229,7 +245,9 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                         <button
                           onClick={() => {
                             const note = prompt('Enter rejection reason:', 'Slot collision with University Annual Examinations.');
-                            if (note) reviewEvent(evt.id, 'Rejected', note);
+                            if (note) {
+                              handleAction(evt.id, 'Rejected', note);
+                            }
                           }}
                           className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-bold shadow-sm"
                         >
