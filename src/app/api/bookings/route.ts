@@ -17,6 +17,7 @@ export async function POST(req: Request) {
         if (!evt) throw new Error('Event not found');
         if (!evt.published || evt.status !== 'APPROVED') throw new Error('Event is not open for booking');
         if (evt.registeredCount >= evt.capacity) throw new Error('Event capacity is full');
+        const creditRequirement = evt.creditRequirement === 0 ? 0 : evt.creditRequirement === 1 ? 1 : 2;
 
         const existingReg = await tx.eventRegistration.findUnique({
           where: {
@@ -32,26 +33,26 @@ export async function POST(req: Request) {
         }
 
         // Credit check
-        if (paymentMethod === 'credits' && evt.creditRequirement > 0) {
+        if (paymentMethod === 'credits' && creditRequirement > 0) {
           const account = await tx.creditAccount.findUnique({
             where: { studentId },
           });
 
-          if (!account || account.currentBalance < evt.creditRequirement) {
-            throw new Error(`Insufficient credits. Required: ${evt.creditRequirement}, Available: ${account?.currentBalance || 0}`);
+          if (!account || account.currentBalance < creditRequirement) {
+            throw new Error(`Insufficient credits. Required: ${creditRequirement}, Available: ${account?.currentBalance || 0}`);
           }
 
           // Deduct credits
           await tx.creditAccount.update({
             where: { studentId },
-            data: { currentBalance: { decrement: evt.creditRequirement } },
+            data: { currentBalance: { decrement: creditRequirement } },
           });
 
           // Record transaction
           await tx.creditTransaction.create({
             data: {
               accountId: account.id,
-              amount: evt.creditRequirement,
+              amount: creditRequirement,
               type: CreditTxType.DEBIT,
               description: `Registration fee for ${evt.title}`,
               eventId: evt.id,
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
             studentId,
             bookingStatus: initialStatus,
             paymentStatus: paymentMethod === 'credits' ? 'Credits Deducted' : Number(evt.fee) > 0 ? 'Paid' : 'Free',
-            amountPaid: paymentMethod === 'credits' ? `${evt.creditRequirement} Credits` : Number(evt.fee) > 0 ? `₹${evt.fee}` : 'Free',
+            amountPaid: paymentMethod === 'credits' ? `${creditRequirement} Credits` : Number(evt.fee) > 0 ? `₹${evt.fee}` : 'Free',
             passCode,
             attendance: {
               create: {

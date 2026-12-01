@@ -6,6 +6,7 @@ import { EventItem, WorkspaceItem, WorkspaceItemType } from '@/types';
 
 interface EventWorkspaceProps {
   event: EventItem;
+  managementFeedback?: string;
   items: WorkspaceItem[];
   memberCount: number;
   attendance: { present: number; total: number };
@@ -23,6 +24,7 @@ const ITEM_LABELS: Record<WorkspaceItemType, string> = {
 
 export default function EventWorkspace({
   event,
+  managementFeedback,
   items,
   memberCount,
   attendance,
@@ -58,6 +60,13 @@ export default function EventWorkspace({
             {event.date} · {event.time} · {event.venue} · {memberCount} registered · {attendance.present}/{attendance.total} present
           </p>
         </div>
+
+        {managementFeedback && (
+          <div className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+            <span className="font-bold">Management requested these changes:</span>{' '}
+            <span className="whitespace-pre-wrap">{managementFeedback}</span>
+          </div>
+        )}
 
         {canManage && (
           <form onSubmit={handleSubmit} className="grid gap-3 border-b border-slate-200 bg-slate-50 p-4 md:grid-cols-2">

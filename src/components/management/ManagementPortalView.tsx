@@ -25,28 +25,119 @@ interface ManagementPortalViewProps {
 
 export default function ManagementPortalView({ activeTab }: ManagementPortalViewProps) {
   const {
+    currentRole,
+    activeClub,
     events,
     registrations,
     certificates,
     auditLogs,
     reviewEvent,
-    reviewBooking,
     toggleEventPublish,
   } = useApp();
 
-  const [reviewRemarks, setReviewRemarks] = useState<Record<string, string>>({});
-  const [activeReviewEvent, setActiveReviewEvent] = useState<EventItem | null>(null);
   const [reviewNotice, setReviewNotice] = useState('');
+  const [reviewingEventId, setReviewingEventId] = useState<string | null>(null);
+  const [changeRequestEvent, setChangeRequestEvent] = useState<EventItem | null>(null);
+  const [changeRequestRemarks, setChangeRequestRemarks] = useState('');
+  const [changeRequestError, setChangeRequestError] = useState('');
 
+  const portalEvents = currentRole === 'CLUB'
+    ? events.filter((event) => event.club === activeClub)
+    : events;
+  const portalEventIds = new Set(portalEvents.map((event) => event.id));
+  const portalRegistrations = registrations.filter((registration) => portalEventIds.has(registration.eventId));
+  const portalCertificates = certificates.filter((certificate) => portalEventIds.has(certificate.eventId));
   const pendingStaffProposals = events.filter((e) => e.status === 'Pending');
-  const pendingStudentBookings = registrations.filter((r) => r.bookingStatus === 'Pending Approval');
 
-  const handleAction = (eventId: string, status: EventStatus, remarks?: string) => {
-    const comments = remarks ?? reviewRemarks[eventId] ?? '';
-    const result = reviewEvent(eventId, status, comments);
-    setReviewNotice(result.message);
-    if (result.success) setActiveReviewEvent(null);
+  const handleAction = async (eventId: string, status: EventStatus, remarks?: string): Promise<boolean> => {
+    const comments = remarks ?? '';
+    setReviewingEventId(eventId);
+    try {
+      const result = await reviewEvent(eventId, status, comments);
+      setReviewNotice(result.message);
+      return result.success;
+    } finally {
+      setReviewingEventId(null);
+    }
   };
+
+  const requestChanges = (event: EventItem) => {
+    setChangeRequestEvent(event);
+    setChangeRequestRemarks('');
+    setChangeRequestError('');
+  };
+
+  const submitChangeRequest = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const remarks = changeRequestRemarks.trim();
+    if (!changeRequestEvent || !remarks) {
+      setChangeRequestError('Describe the changes required before submitting.');
+      return;
+    }
+
+    const submitted = await handleAction(changeRequestEvent.id, 'Changes Requested', remarks);
+    if (submitted) {
+      setChangeRequestEvent(null);
+      setChangeRequestRemarks('');
+      setChangeRequestError('');
+    }
+  };
+
+  const changeRequestDialog = changeRequestEvent && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="change-request-title"
+        className="w-full max-w-lg rounded-lg bg-white shadow-xl"
+      >
+        <div className="border-b border-slate-200 px-5 py-4">
+          <h2 id="change-request-title" className="text-lg font-bold text-slate-900">Request changes</h2>
+          <p className="mt-1 text-sm text-slate-600">{changeRequestEvent.title}</p>
+        </div>
+        <form onSubmit={submitChangeRequest} className="space-y-4 p-5">
+          <div>
+            <label htmlFor="change-request-remarks" className="mb-1 block text-sm font-semibold text-slate-800">
+              What changes are required?
+            </label>
+            <textarea
+              id="change-request-remarks"
+              autoFocus
+              required
+              rows={5}
+              value={changeRequestRemarks}
+              onChange={(e) => {
+                setChangeRequestRemarks(e.target.value);
+                setChangeRequestError('');
+              }}
+              placeholder="Describe the specific updates the staff member should make."
+              className="w-full rounded border border-slate-300 p-3 text-sm placeholder:text-black focus:border-sky-500 focus:outline-none"
+            />
+            {changeRequestError && (
+              <p role="alert" className="mt-1 text-sm text-rose-700">{changeRequestError}</p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={reviewingEventId === changeRequestEvent.id}
+              onClick={() => setChangeRequestEvent(null)}
+              className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={reviewingEventId === changeRequestEvent.id}
+              className="rounded bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {reviewingEventId === changeRequestEvent.id ? 'Submitting…' : 'Submit request'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
 
   /* -------------------------------------------------------------
      1. MANAGEMENT DASHBOARD
@@ -132,15 +223,15 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                   </div>
                   <div className="space-x-2">
                     <button
-                      onClick={() => handleAction(evt.id, 'Approved')}
+                      disabled={reviewingEventId === evt.id}
+                      onClick={() => { void handleAction(evt.id, 'Approved'); }}
                       className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold"
                     >
                       Approve
                     </button>
                     <button
-                      onClick={() => {
-                        handleAction(evt.id, 'Changes Requested', 'Please adjust lab timing or provide updated syllabus.');
-                      }}
+                      disabled={reviewingEventId === evt.id}
+                      onClick={() => requestChanges(evt)}
                       className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-bold"
                     >
                       Request Changes
@@ -151,6 +242,7 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
             )}
           </div>
         </div>
+        {changeRequestDialog}
       </div>
     );
   }
@@ -218,6 +310,9 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                       <div>
                         <span className="font-semibold text-slate-700">Fee / Credits:</span> ₹{evt.fee} / {evt.creditRequirement} Cr
                       </div>
+                      <div>
+                        <span className="font-semibold text-slate-700">Credit Category:</span> {evt.creditCategory} (+{evt.creditsAwarded} on completion)
+                      </div>
                     </div>
                   </div>
 
@@ -226,27 +321,25 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                     {evt.status === 'Pending' || evt.status === 'Changes Requested' ? (
                       <div className="flex items-center space-x-1.5">
                         <button
-                          onClick={() => handleAction(evt.id, 'Approved')}
+                          disabled={reviewingEventId === evt.id}
+                          onClick={() => { void handleAction(evt.id, 'Approved'); }}
                           className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold shadow-sm"
                         >
                           Approve
                         </button>
                         <button
-                          onClick={() => {
-                            const note = prompt('Enter feedback / revision requirements for faculty:', 'Please provide budget approval and verify venue slot availability.');
-                            if (note) {
-                              handleAction(evt.id, 'Changes Requested', note);
-                            }
-                          }}
+                          disabled={reviewingEventId === evt.id}
+                          onClick={() => requestChanges(evt)}
                           className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-bold shadow-sm"
                         >
                           Request Changes
                         </button>
                         <button
+                          disabled={reviewingEventId === evt.id}
                           onClick={() => {
                             const note = prompt('Enter rejection reason:', 'Slot collision with University Annual Examinations.');
                             if (note) {
-                              handleAction(evt.id, 'Rejected', note);
+                              void handleAction(evt.id, 'Rejected', note);
                             }
                           }}
                           className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-bold shadow-sm"
@@ -271,77 +364,27 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
             ))}
           </div>
         </div>
+        {changeRequestDialog}
       </div>
     );
   }
 
   /* -------------------------------------------------------------
-     3. STUDENT BOOKING APPROVALS
+     3. EVENT MANAGEMENT & PUBLISHING CONTROLS
   -------------------------------------------------------------- */
-  if (activeTab === 'student_approvals') {
+  if (activeTab === 'event_mgmt' && currentRole === 'CLUB') {
     return (
       <div className="space-y-4">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
-            <span>Special Student Event Booking Approvals</span>
-            <span className="text-xs text-sky-100">{pendingStudentBookings.length} In Queue</span>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {pendingStudentBookings.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 text-xs">
-                No student bookings currently require administrative authorization.
-              </div>
-            ) : (
-              pendingStudentBookings.map((reg) => (
-                <div key={reg.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">{reg.studentName}</h4>
-                    <p className="text-xs text-slate-500">
-                      Register No: <span className="font-mono font-bold text-slate-700">{reg.registerNumber}</span> • {reg.department}
-                    </p>
-                    <div className="text-xs font-semibold text-sky-800 mt-1">
-                      Event: {reg.eventTitle}
-                    </div>
-                  </div>
-
-                  <div className="space-x-2">
-                    <button
-                      onClick={() => reviewBooking(reg.id, 'Confirmed', 'Approved by Dean.')}
-                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold"
-                    >
-                      Authorize Pass
-                    </button>
-                    <button
-                      onClick={() => reviewBooking(reg.id, 'Cancelled', 'Student prerequisites not satisfied.')}
-                      className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-bold"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /* -------------------------------------------------------------
-     4. EVENT MANAGEMENT & PUBLISHING CONTROLS
-  -------------------------------------------------------------- */
-  if (activeTab === 'event_mgmt') {
-    return (
-      <div className="space-y-4">
-        <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
-          <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
-            <span>University Event Catalog Publishing & Lifecycle Control</span>
+            <span>{activeClub} Event Management</span>
             <span className="text-xs text-sky-100">Policy Governance</span>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {events.map((evt) => (
+            {portalEvents.length === 0 ? (
+              <p className="p-6 text-center text-sm text-slate-500">No events found for this club.</p>
+            ) : portalEvents.map((evt) => (
               <div key={evt.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
                 <div>
                   <div className="flex items-center space-x-2">
@@ -388,15 +431,15 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
   }
 
   /* -------------------------------------------------------------
-     5. CERTIFICATE OVERSIGHT & VERIFICATION REGISTRY
+     4. CERTIFICATE OVERSIGHT & VERIFICATION REGISTRY
   -------------------------------------------------------------- */
-  if (activeTab === 'cert_oversight') {
+  if (activeTab === 'cert_oversight' && currentRole === 'CLUB') {
     return (
       <div className="space-y-4">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
-            <span>Institution Certificate Registry & Verifications</span>
-            <span className="text-xs text-sky-100">{certificates.length} Total Verified</span>
+            <span>{activeClub} Certificate Oversight</span>
+            <span className="text-xs text-sky-100">{portalCertificates.length} Total Verified</span>
           </div>
 
           <div className="overflow-x-auto">
@@ -411,7 +454,13 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {certificates.map((c) => (
+                {portalCertificates.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                      No certificates have been issued for this club&apos;s events.
+                    </td>
+                  </tr>
+                ) : portalCertificates.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50 font-medium">
                     <td className="px-4 py-3 font-mono font-bold text-sky-800">{c.verificationId}</td>
                     <td className="px-4 py-3 font-bold text-slate-900">{c.studentName}</td>
@@ -429,31 +478,44 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
   }
 
   /* -------------------------------------------------------------
-     6. CREDIT & PAYMENT RECORDS
+     5. CREDIT & PAYMENT RECORDS
   -------------------------------------------------------------- */
-  if (activeTab === 'credit_records') {
+  if (activeTab === 'credit_records' && currentRole === 'CLUB') {
     return (
       <div className="space-y-4">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm">
-            Institutional Credit Accounts & Transaction Audit
+            {activeClub} Payment Records
           </div>
-          <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4 border-b border-slate-200 bg-slate-50">
-            <div className="bg-white p-3 rounded border border-slate-200">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Total System Credits Issued</div>
-              <div className="text-2xl font-black text-sky-800 mt-1">12,450</div>
-            </div>
-            <div className="bg-white p-3 rounded border border-slate-200">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Total Credits Redeemed</div>
-              <div className="text-2xl font-black text-amber-700 mt-1">1,890</div>
-            </div>
-            <div className="bg-white p-3 rounded border border-slate-200">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Demo Registration Fees Collected</div>
-              <div className="text-2xl font-black text-emerald-700 mt-1">₹84,500.00</div>
-            </div>
-          </div>
-          <div className="p-4 text-xs text-slate-600">
-            All credit ledger transactions and payment statuses are securely validated. Server-side transactions ensure no duplicate deductions or negative balances occur.
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-100 text-slate-700 uppercase font-semibold">
+                <tr>
+                  <th className="px-4 py-2.5">Event</th>
+                  <th className="px-4 py-2.5">Student</th>
+                  <th className="px-4 py-2.5">Register No</th>
+                  <th className="px-4 py-2.5">Payment</th>
+                  <th className="px-4 py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {portalRegistrations.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                      No payment records are available for this club&apos;s events.
+                    </td>
+                  </tr>
+                ) : portalRegistrations.map((registration) => (
+                  <tr key={registration.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-semibold text-slate-900">{registration.eventTitle}</td>
+                    <td className="px-4 py-3 text-slate-800">{registration.studentName}</td>
+                    <td className="px-4 py-3 font-mono text-slate-600">{registration.registerNumber}</td>
+                    <td className="px-4 py-3 text-slate-800">{registration.amountOrCreditsPaid}</td>
+                    <td className="px-4 py-3 text-slate-700">{registration.paymentStatus}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -461,7 +523,7 @@ export default function ManagementPortalView({ activeTab }: ManagementPortalView
   }
 
   /* -------------------------------------------------------------
-     7. SYSTEM AUDIT LOGS
+     6. SYSTEM AUDIT LOGS
   -------------------------------------------------------------- */
   if (activeTab === 'audit_logs') {
     return (

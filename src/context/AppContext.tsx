@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   Role,
   User,
@@ -12,6 +12,7 @@ import {
   CertificateItem,
   AuditLogItem,
   EventStatus,
+  CreditCategory,
   WorkspaceItem,
   WorkspaceItemType,
   CLUBS,
@@ -34,6 +35,7 @@ interface DbEvent {
   fee: string | number;
   creditRequirement: number;
   creditsAwarded: number;
+  creditCategory: CreditCategory;
   status: string;
   published: boolean;
   isCompleted: boolean;
@@ -65,6 +67,7 @@ interface DbRegistration {
 }
 
 interface DbApiData {
+  users: Array<{ id: string }>;
   events: DbEvent[];
   registrations: DbRegistration[];
   creditAccounts: Array<{
@@ -96,6 +99,7 @@ interface DbApiData {
 
 interface DbApiResponse {
   success: boolean;
+  error?: string;
   data?: DbApiData;
 }
 
@@ -118,8 +122,8 @@ interface AppContextType {
   
   // Actions
   raiseEvent: (event: Omit<EventItem, 'id' | 'registeredCount' | 'isCompleted' | 'published'>) => { success: boolean; message: string };
-  updateEvent: (id: string, updates: Partial<EventItem>) => void;
-  reviewEvent: (id: string, status: EventStatus, comments?: string) => { success: boolean; message: string };
+  updateEvent: (id: string, updates: Partial<EventItem>) => Promise<{ success: boolean; message: string }>;
+  reviewEvent: (id: string, status: EventStatus, comments?: string) => Promise<{ success: boolean; message: string }>;
   completeEvent: (id: string) => { success: boolean; message: string };
   toggleAttendance: (registrationId: string) => void;
   generateCertificates: (eventId: string) => number;
@@ -225,6 +229,7 @@ const INITIAL_EVENTS: EventItem[] = [
     fee: 150,
     creditRequirement: 0,
     creditsAwarded: 2,
+    creditCategory: 'EE',
     status: 'Approved',
     published: true,
     isCompleted: false,
@@ -247,8 +252,9 @@ const INITIAL_EVENTS: EventItem[] = [
     capacity: 60,
     registeredCount: 52,
     fee: 0,
-    creditRequirement: 5,
+    creditRequirement: 2,
     creditsAwarded: 1,
+    creditCategory: 'UE',
     status: 'Approved',
     published: true,
     isCompleted: true,
@@ -261,7 +267,7 @@ const INITIAL_EVENTS: EventItem[] = [
   {
     id: 'evt_3',
     title: 'Cybersecurity PRBM Statement & Threat Modeling Symposium',
-    type: 'PRBM Statement',
+    type: 'Workshop',
     description: 'Faculty-guided presentation on zero-day vulnerability discovery, network penetration testing, and ethical guidelines.',
     date: '2026-11-28',
     time: '02:00 PM - 05:00 PM',
@@ -274,6 +280,7 @@ const INITIAL_EVENTS: EventItem[] = [
     fee: 100,
     creditRequirement: 0,
     creditsAwarded: 1,
+    creditCategory: 'PE',
     status: 'Pending',
     published: false,
     isCompleted: false,
@@ -297,8 +304,9 @@ const INITIAL_EVENTS: EventItem[] = [
     capacity: 45,
     registeredCount: 0,
     fee: 0,
-    creditRequirement: 10,
+    creditRequirement: 2,
     creditsAwarded: 2,
+    creditCategory: 'EE',
     status: 'Changes Requested',
     published: false,
     isCompleted: false,
@@ -307,6 +315,110 @@ const INITIAL_EVENTS: EventItem[] = [
     staffName: 'Dr. S. Hemaswathi',
     department: 'Information Technology',
     managementComments: 'Please clarify component kit procurement budget and verify lab availability with ECE department head.',
+  },
+  {
+    id: 'demo_cert_evt_1',
+    title: 'Applied Machine Learning Project Showcase',
+    type: 'Workshop',
+    description: 'Student teams present applied machine learning projects and receive faculty feedback.',
+    date: '2026-10-02',
+    time: '10:00 AM - 01:00 PM',
+    venue: 'Computing Lab 1',
+    club: 'AI & Data Science Club',
+    coordinator: 'Dr. S. Hemaswathi',
+    deadline: '2026-09-29',
+    capacity: 50,
+    registeredCount: 1,
+    fee: 0,
+    creditRequirement: 0,
+    creditsAwarded: 1,
+    creditCategory: 'EE',
+    status: 'Approved',
+    published: false,
+    isCompleted: true,
+    completionDate: '2026-10-02',
+    requiresStudentApproval: false,
+    staffId: 'usr_staff_1',
+    staffName: 'Dr. S. Hemaswathi',
+    department: 'Information Technology',
+  },
+  {
+    id: 'demo_cert_evt_2',
+    title: 'Robotics and Automation Design Sprint',
+    type: 'Hackathon',
+    description: 'A practical design sprint focused on robotics, sensors, and automation.',
+    date: '2026-10-09',
+    time: '09:00 AM - 04:00 PM',
+    venue: 'Embedded Systems Lab 2',
+    club: 'Robotics Club',
+    coordinator: 'Dr. S. Hemaswathi',
+    deadline: '2026-10-06',
+    capacity: 50,
+    registeredCount: 1,
+    fee: 0,
+    creditRequirement: 0,
+    creditsAwarded: 1,
+    creditCategory: 'PE',
+    status: 'Approved',
+    published: false,
+    isCompleted: true,
+    completionDate: '2026-10-09',
+    requiresStudentApproval: false,
+    staffId: 'usr_staff_1',
+    staffName: 'Dr. S. Hemaswathi',
+    department: 'Information Technology',
+  },
+  {
+    id: 'demo_cert_evt_3',
+    title: 'Cloud Security and DevOps Essentials',
+    type: 'Workshop',
+    description: 'An introductory workshop on secure cloud deployment and DevOps practices.',
+    date: '2026-10-16',
+    time: '10:00 AM - 02:00 PM',
+    venue: 'Seminar Hall 1, IT Block',
+    club: 'Coding Club',
+    coordinator: 'Dr. S. Hemaswathi',
+    deadline: '2026-10-13',
+    capacity: 50,
+    registeredCount: 1,
+    fee: 0,
+    creditRequirement: 0,
+    creditsAwarded: 1,
+    creditCategory: 'UE',
+    status: 'Approved',
+    published: false,
+    isCompleted: true,
+    completionDate: '2026-10-16',
+    requiresStudentApproval: false,
+    staffId: 'usr_staff_1',
+    staffName: 'Dr. S. Hemaswathi',
+    department: 'Information Technology',
+  },
+  {
+    id: 'demo_cert_evt_4',
+    title: 'Campus Innovation and Leadership Forum',
+    type: 'Workshop',
+    description: 'A forum for students to develop and present campus improvement ideas.',
+    date: '2026-10-23',
+    time: '11:00 AM - 03:00 PM',
+    venue: 'University Auditorium',
+    club: 'Cultural Club',
+    coordinator: 'Dr. S. Hemaswathi',
+    deadline: '2026-10-20',
+    capacity: 50,
+    registeredCount: 1,
+    fee: 0,
+    creditRequirement: 0,
+    creditsAwarded: 1,
+    creditCategory: 'EE',
+    status: 'Approved',
+    published: false,
+    isCompleted: true,
+    completionDate: '2026-10-23',
+    requiresStudentApproval: false,
+    staffId: 'usr_staff_1',
+    staffName: 'Dr. S. Hemaswathi',
+    department: 'Information Technology',
   },
 ];
 
@@ -321,7 +433,7 @@ const INITIAL_REGISTRATIONS: Registration[] = [
     department: 'B.Tech. / Information Technology',
     bookingStatus: 'Confirmed',
     paymentStatus: 'Credits Deducted',
-    amountOrCreditsPaid: '5 Credits',
+    amountOrCreditsPaid: '2 Credits',
     passCode: 'PASS-IT-9923-EVT2',
     registeredAt: '2026-10-15',
     attended: true,
@@ -341,6 +453,43 @@ const INITIAL_REGISTRATIONS: Registration[] = [
     registeredAt: '2026-10-25',
     attended: false,
   },
+  ...[
+    {
+      id: 'demo_cert_reg_1',
+      eventId: 'demo_cert_evt_1',
+      eventTitle: 'Applied Machine Learning Project Showcase',
+      registeredAt: '2026-09-25',
+    },
+    {
+      id: 'demo_cert_reg_2',
+      eventId: 'demo_cert_evt_2',
+      eventTitle: 'Robotics and Automation Design Sprint',
+      registeredAt: '2026-10-01',
+    },
+    {
+      id: 'demo_cert_reg_3',
+      eventId: 'demo_cert_evt_3',
+      eventTitle: 'Cloud Security and DevOps Essentials',
+      registeredAt: '2026-10-08',
+    },
+    {
+      id: 'demo_cert_reg_4',
+      eventId: 'demo_cert_evt_4',
+      eventTitle: 'Campus Innovation and Leadership Forum',
+      registeredAt: '2026-10-15',
+    },
+  ].map((registration) => ({
+    ...registration,
+    studentId: 'usr_student_1',
+    studentName: 'IKLASH AHAMED N',
+    registerNumber: '9923008152',
+    department: 'B.Tech. / Information Technology',
+    bookingStatus: 'Confirmed' as const,
+    paymentStatus: 'Free' as const,
+    amountOrCreditsPaid: 'Free',
+    passCode: `PASS-${registration.id}`,
+    attended: true,
+  })),
 ];
 
 const INITIAL_CERTIFICATES: CertificateItem[] = [
@@ -356,6 +505,54 @@ const INITIAL_CERTIFICATES: CertificateItem[] = [
     department: 'B.Tech. / Information Technology',
     gradeOrRemarks: 'Distinction / Completed with 100% Attendance',
   },
+  {
+    id: 'cert_2',
+    verificationId: 'CERT-KLU-2026-31847',
+    eventId: 'sample_evt_2',
+    eventTitle: 'National Level AI & Deep Learning Hackathon 2026',
+    studentId: 'usr_student_1',
+    studentName: 'IKLASH AHAMED N',
+    registerNumber: '9923008152',
+    issueDate: '2026-11-18',
+    department: 'B.Tech. / Information Technology',
+    gradeOrRemarks: 'Certificate of Participation',
+  },
+  {
+    id: 'cert_3',
+    verificationId: 'CERT-KLU-2026-52961',
+    eventId: 'sample_evt_3',
+    eventTitle: 'Internet of Things Sensor Interfacing Workshop',
+    studentId: 'usr_student_1',
+    studentName: 'IKLASH AHAMED N',
+    registerNumber: '9923008152',
+    issueDate: '2026-09-12',
+    department: 'B.Tech. / Information Technology',
+    gradeOrRemarks: 'Successfully Completed',
+  },
+  {
+    id: 'cert_4',
+    verificationId: 'CERT-KLU-2026-74603',
+    eventId: 'sample_evt_4',
+    eventTitle: 'Web Development Skills Workshop',
+    studentId: 'usr_student_1',
+    studentName: 'IKLASH AHAMED N',
+    registerNumber: '9923008152',
+    issueDate: '2026-08-20',
+    department: 'B.Tech. / Information Technology',
+    gradeOrRemarks: 'Certificate of Participation',
+  },
+  {
+    id: 'cert_5',
+    verificationId: 'CERT-KLU-2026-91528',
+    eventId: 'sample_evt_5',
+    eventTitle: 'Robotics and Automation Hackathon',
+    studentId: 'usr_student_1',
+    studentName: 'IKLASH AHAMED N',
+    registerNumber: '9923008152',
+    issueDate: '2026-07-14',
+    department: 'B.Tech. / Information Technology',
+    gradeOrRemarks: 'Successfully Completed',
+  },
 ];
 
 const INITIAL_CREDIT_TRANSACTIONS: CreditTransaction[] = [
@@ -369,7 +566,7 @@ const INITIAL_CREDIT_TRANSACTIONS: CreditTransaction[] = [
   {
     id: 'tx_2',
     date: '2026-10-15',
-    amount: 5,
+    amount: 2,
     type: 'DEBIT',
     description: 'Registration fee for Cloud Native Development Workshop',
     eventId: 'evt_2',
@@ -437,15 +634,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeClub, setActiveClub] = useState<(typeof CLUBS)[number]>(CLUBS[0]);
   const [events, setEvents] = useState<EventItem[]>(INITIAL_EVENTS);
   const [registrations, setRegistrations] = useState<Registration[]>(INITIAL_REGISTRATIONS);
-  const [creditBalance, setCreditBalance] = useState<number>(46); // 50 - 5 + 1
+  const [creditBalance, setCreditBalance] = useState<number>(49); // 50 - 2 + 1
   const [creditTransactions, setCreditTransactions] = useState<CreditTransaction[]>(INITIAL_CREDIT_TRANSACTIONS);
   const [announcements, setAnnouncements] = useState<Announcement[]>(INITIAL_ANNOUNCEMENTS);
   const [certificates, setCertificates] = useState<CertificateItem[]>(INITIAL_CERTIFICATES);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(INITIAL_AUDIT_LOGS);
   const [workspaceEventIds, setWorkspaceEventIds] = useState<string[]>(
-    INITIAL_EVENTS.filter((event) => event.status === 'Approved').map((event) => event.id)
+    INITIAL_EVENTS.map((event) => event.id)
   );
   const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
+  const localProposalIds = useRef(new Set<string>());
+  const [databaseMode, setDatabaseMode] = useState<'loading' | 'database' | 'local'>('loading');
 
   const currentUser = currentRole === 'CLUB' ? CLUB_USERS[activeClub] : DEFAULT_USERS[currentRole];
 
@@ -455,20 +654,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch('/api/data');
         const json = await res.json() as DbApiResponse;
-        if (json.success && json.data) {
+        if (!res.ok || !json.success || !json.data) {
+          throw new Error(json.error || 'Could not load persisted portal data.');
+        }
+        const data = json.data;
+        setDatabaseMode(data.events.length > 0 ? 'database' : 'local');
           const {
             events: dbEvents,
             registrations: dbRegistrations,
             creditAccounts,
             announcements: dbAnn,
             certificates: dbCerts,
-          } = json.data;
+          } = data;
           if (dbEvents.length > 0) {
-            setEvents(
-              dbEvents.map((e) => ({
+            const databaseEvents: EventItem[] = dbEvents.map((e) => ({
                 id: e.id,
                 title: e.title,
-                type: e.type,
+                type: e.type === 'Hackathon' ? 'Hackathon' : 'Workshop',
                 description: e.description,
                 date: e.date,
                 time: e.time,
@@ -479,8 +681,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 capacity: e.capacity,
                 registeredCount: e.registeredCount,
                 fee: Number(e.fee),
-                creditRequirement: e.creditRequirement,
-                creditsAwarded: e.creditsAwarded,
+                creditRequirement: e.creditRequirement === 0 ? 0 : e.creditRequirement === 1 ? 1 : 2,
+                creditsAwarded: e.creditsAwarded === 1 ? 1 : 2,
+                creditCategory: e.creditCategory === 'UE' || e.creditCategory === 'PE' ? e.creditCategory : 'EE',
                 status:
                   e.status === 'APPROVED'
                     ? 'Approved'
@@ -491,14 +694,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                     : 'Pending',
                 published: e.published,
                 isCompleted: e.isCompleted,
-                completionDate: e.completionDate,
+                completionDate: e.completionDate ?? undefined,
                 requiresStudentApproval: e.requiresStudentApproval,
                 staffId: e.staffId,
                 staffName: e.staff?.name || 'Dr. S. Hemaswathi',
                 department: e.staff?.department || 'Information Technology',
-                managementComments: e.managementComments,
-              }))
-            );
+                managementComments: e.managementComments ?? undefined,
+              }));
+            const databaseEventIds = new Set(databaseEvents.map((event) => event.id));
+            setEvents((previous) => [
+              ...previous.filter((event) => (
+                (localProposalIds.current.has(event.id) || event.id.startsWith('demo_cert_evt_')) &&
+                !databaseEventIds.has(event.id)
+              )),
+              ...databaseEvents,
+            ]);
           }
           if (creditAccounts.length > 0) {
             const studentAcct = creditAccounts.find((account) => account.studentId === 'usr_student_1');
@@ -518,7 +728,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }
             }
           }
-          setRegistrations(dbRegistrations.map((registration) => ({
+          const databaseRegistrations = dbRegistrations.map((registration): Registration => ({
               id: registration.id,
               eventId: registration.eventId,
               eventTitle: registration.event.title,
@@ -536,7 +746,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               registeredAt: new Date(registration.registeredAt).toISOString().split('T')[0],
               attended: registration.attendance?.attended ?? false,
               managementApprovalRemarks: registration.bookingApproval?.remarks || undefined,
-            })));
+            }));
+          const databaseRegistrationIds = new Set(databaseRegistrations.map((registration) => registration.id));
+          setRegistrations([
+            ...INITIAL_REGISTRATIONS.filter((registration) => (
+              registration.id.startsWith('demo_cert_reg_') &&
+              !databaseRegistrationIds.has(registration.id)
+            )),
+            ...databaseRegistrations,
+          ]);
           if (dbAnn.length > 0) {
             setAnnouncements(
               dbAnn.map((announcement) => ({
@@ -550,8 +768,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             );
           }
           if (dbCerts.length > 0) {
-            setCertificates(
-              dbCerts.map((certificate) => ({
+            const databaseCertificates = dbCerts.map((certificate) => ({
                 id: certificate.id,
                 verificationId: certificate.verificationId,
                 eventId: certificate.eventId,
@@ -562,12 +779,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 issueDate: certificate.issueDate,
                 department: certificate.department,
                 gradeOrRemarks: certificate.gradeOrRemarks,
-              }))
-            );
+              }));
+            const knownVerificationIds = new Set(databaseCertificates.map((certificate) => certificate.verificationId));
+            setCertificates([
+              ...databaseCertificates,
+              ...INITIAL_CERTIFICATES.filter((certificate) => !knownVerificationIds.has(certificate.verificationId)),
+            ].slice(0, 5));
           }
-          setWorkspaceEventIds(json.data.workspaces.map((workspace) => workspace.eventId));
+          setWorkspaceEventIds((previous) => {
+            const databaseWorkspaceIds = data.workspaces.map((workspace) => workspace.eventId);
+            return dbEvents.length > 0
+              ? databaseWorkspaceIds
+              : Array.from(new Set([...previous, ...databaseWorkspaceIds]));
+          });
           setWorkspaceItems(
-            json.data.workspaces.flatMap((workspace) =>
+            data.workspaces.flatMap((workspace) =>
               workspace.items.map((item) => ({
                 id: item.id,
                 eventId: workspace.eventId,
@@ -580,9 +806,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }))
             )
           );
-        }
       } catch (err) {
         console.warn('Fallback to local state:', err);
+        setDatabaseMode('local');
       }
     }
     loadDbData();
@@ -608,9 +834,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
+    const localEventId = `local_evt_${Date.now()}`;
+    localProposalIds.current.add(localEventId);
     const newEvent: EventItem = {
       ...eventData,
-      id: `evt_${Date.now()}`,
+      id: localEventId,
       registeredCount: 0,
       isCompleted: false,
       published: false,
@@ -619,7 +847,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       department: currentUser.department,
     };
     setEvents((prev) => [newEvent, ...prev]);
+    setWorkspaceEventIds((previous) => previous.includes(localEventId) ? previous : [...previous, localEventId]);
     logAction('RAISE_EVENT_PROPOSAL', `Submitted approval request for "${newEvent.title}"`);
+
+    if (databaseMode !== 'database') {
+      return { success: true, message: `Event "${newEvent.title}" submitted for academic approval in demo mode.` };
+    }
 
     // Synchronize to Aiven PostgreSQL in background
     fetch('/api/events', {
@@ -637,22 +870,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not save event proposal.');
         if (result.event?.id) {
+          localProposalIds.current.delete(newEvent.id);
+          localProposalIds.current.add(result.event.id);
           setEvents((previous) => previous.map((event) => event.id === newEvent.id ? { ...event, id: result.event.id } : event));
+          setWorkspaceEventIds((previous) => [
+            ...previous.filter((workspaceEventId) => workspaceEventId !== newEvent.id),
+            result.event.id,
+          ]);
         }
       })
       .catch((error: unknown) => console.error('Could not persist event proposal:', error));
     return { success: true, message: `Event "${newEvent.title}" submitted for academic approval.` };
   };
 
-  const updateEvent: AppContextType['updateEvent'] = (id, updates) => {
-    setEvents((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, ...updates } : e))
-    );
-    logAction('EVENT_UPDATED', `Updated event configuration for ID: ${id}`);
+  const updateEvent: AppContextType['updateEvent'] = async (id, updates) => {
+    if (databaseMode !== 'database') {
+      setEvents((previous) => previous.map((event) => (
+        event.id === id ? { ...event, ...updates, status: 'Pending', published: false } : event
+      )));
+      logAction('EVENT_UPDATED', `Resubmitted event proposal "${updates.title || id}" in demo mode.`);
+      return { success: true, message: 'Proposal resubmitted in demo mode.' };
+    }
+
+    try {
+      const response = await fetch('/api/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'RESUBMIT_PROPOSAL',
+          eventId: id,
+          ...updates,
+          staffId: currentUser.id,
+          actorName: currentUser.name,
+        }),
+      });
+      const result = await response.json() as { success: boolean; error?: string; event?: { id: string } };
+      if (!response.ok || !result.success) {
+        return { success: false, message: result.error || 'Could not resubmit the proposal.' };
+      }
+
+      const persistedId = result.event?.id ?? id;
+      if (persistedId !== id) {
+        localProposalIds.current.delete(id);
+        localProposalIds.current.add(persistedId);
+      }
+      setEvents((previous) => previous.map((event) => (
+        event.id === id ? { ...event, id: persistedId, ...updates, status: 'Pending', published: false } : event
+      )));
+      logAction('EVENT_UPDATED', `Resubmitted event proposal "${updates.title || id}" for management approval.`);
+      return { success: true, message: 'Proposal resubmitted for management approval.' };
+    } catch (error: unknown) {
+      console.error('Could not resubmit event proposal:', error);
+      return { success: false, message: 'Could not reach the server to resubmit the proposal.' };
+    }
   };
 
-  const reviewEvent: AppContextType['reviewEvent'] = (id, status, comments) => {
+  const reviewEvent: AppContextType['reviewEvent'] = async (id, status, comments) => {
     const event = events.find((item) => item.id === id);
+    const reviewComment = comments?.trim() ?? '';
+    if (status === 'Changes Requested' && !reviewComment) {
+      return { success: false, message: 'Explain what changes are required before requesting revisions.' };
+    }
     if (status === 'Approved' && event && !isVenueTimeAvailable(event, events, id)) {
       logAction('EVENT_APPROVAL_BLOCKED', `Venue conflict prevented approval for "${event.title}".`);
       return {
@@ -661,41 +939,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    setEvents((prev) =>
-      prev.map((e) => {
-        if (e.id === id) {
-          return {
-            ...e,
-            status,
-            managementComments: comments || e.managementComments,
-            published: status === 'Approved',
-          };
-        }
-        return e;
-      })
-    );
-    if (status === 'Approved') {
-      setWorkspaceEventIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    if (!event) return { success: false, message: 'Event not found in the current event list.' };
+
+    if (databaseMode !== 'database') {
+      setEvents((previous) => previous.map((item) => item.id === id
+        ? { ...item, status, managementComments: reviewComment || item.managementComments, published: status === 'Approved' }
+        : item));
+      setWorkspaceEventIds((previous) => previous.includes(id) ? previous : [...previous, id]);
+      logAction('EVENT_REVIEWED', `Marked event "${id}" as ${status} in demo mode.`);
+      return { success: true, message: `Event ${status.toLowerCase()} in demo mode.` };
     }
-    logAction('EVENT_REVIEWED', `Marked event "${id}" as ${status}. Notes: ${comments || 'None'}`);
-    fetch('/api/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'REVIEW_EVENT',
-        eventId: id,
-        status: status.toUpperCase().replace(/ /g, '_'),
-        remarks: comments,
-        reviewerId: currentUser.id,
-        reviewerName: currentUser.name,
-      }),
-    })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not save event decision.');
-      })
-      .catch((error: unknown) => console.error('Could not persist event decision:', error));
-    return { success: true, message: `Event ${status.toLowerCase()}.` };
+
+    try {
+      const response = await fetch('/api/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REVIEW_EVENT',
+          eventId: id,
+          event,
+          status: status.toUpperCase().replace(/ /g, '_'),
+          remarks: reviewComment,
+          reviewerId: currentUser.id,
+          reviewerName: currentUser.name,
+        }),
+      });
+      const result = await response.json() as {
+        success: boolean;
+        error?: string;
+        event?: { id: string };
+      };
+      if (!response.ok || !result.success) {
+        return { success: false, message: result.error || 'Could not save event decision.' };
+      }
+
+      const persistedId = result.event?.id ?? id;
+      if (persistedId !== id) {
+        localProposalIds.current.delete(id);
+        localProposalIds.current.add(persistedId);
+      }
+      setEvents((previous) => previous.map((item) => item.id === id
+        ? { ...item, id: persistedId, status, managementComments: reviewComment || item.managementComments, published: status === 'Approved' }
+        : item));
+      setWorkspaceEventIds((previous) => [
+        ...previous.filter((workspaceEventId) => workspaceEventId !== id),
+        persistedId,
+      ]);
+      logAction('EVENT_REVIEWED', `Marked event "${persistedId}" as ${status}. Notes: ${reviewComment || 'None'}`);
+      return { success: true, message: `Event ${status.toLowerCase()}.` };
+    } catch (error: unknown) {
+      console.error('Could not persist event decision:', error);
+      return { success: false, message: 'Could not reach the server to save the event decision.' };
+    }
   };
 
   const completeEvent: AppContextType['completeEvent'] = (id) => {
@@ -846,6 +1141,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
 
     logAction('EVENT_REGISTERED', `Student ${currentUser.name} (${currentUser.identifier}) booked "${evt.title}"`);
+    if (databaseMode !== 'database') {
+      return {
+        success: true,
+        message: 'Registration confirmed in demo mode. You can now access the event workspace and digital pass.',
+      };
+    }
+
     fetch('/api/bookings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -924,6 +1226,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setWorkspaceItems((previous) => [item, ...previous]);
     logAction('WORKSPACE_ITEM_ADDED', `Added ${type.toLowerCase()} "${item.title}" to an event workspace.`);
+    if (databaseMode !== 'database') return;
+
     fetch('/api/workspaces', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

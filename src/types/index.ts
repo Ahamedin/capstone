@@ -2,7 +2,8 @@ export type Role = 'STUDENT' | 'STAFF' | 'CLUB' | 'MANAGEMENT';
 
 export type EventStatus = 'Draft' | 'Pending' | 'Approved' | 'Rejected' | 'Changes Requested';
 
-export type EventType = 'PRBM Statement' | 'Attendance' | 'Marks' | 'Timings' | 'Hackathon' | 'Workshop' | 'Seminar';
+export type EventType = 'Hackathon' | 'Workshop';
+export type CreditCategory = 'EE' | 'UE' | 'PE';
 
 export type BookingStatus = 'Pending Approval' | 'Confirmed' | 'Cancelled';
 
@@ -52,6 +53,7 @@ export interface EventItem {
   fee: number; // 0 if free
   creditRequirement: number; // Credits needed to join
   creditsAwarded: number; // Credits earned on completion
+  creditCategory: CreditCategory;
   supportingDocsUrl?: string;
   status: EventStatus;
   managementComments?: string;

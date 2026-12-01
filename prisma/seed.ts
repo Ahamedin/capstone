@@ -92,7 +92,7 @@ async function main() {
       },
       creditAccount: {
         create: {
-          currentBalance: 46,
+          currentBalance: 49,
           transactions: {
             create: [
               {
@@ -101,7 +101,7 @@ async function main() {
                 description: 'Semester Academic Activity Credit Allocation',
               },
               {
-                amount: 5,
+                amount: 2,
                 type: CreditTxType.DEBIT,
                 description: 'Registration fee for Cloud Native Development Workshop',
               },
@@ -137,6 +137,7 @@ async function main() {
       fee: 150.0,
       creditRequirement: 0,
       creditsAwarded: 2,
+      creditCategory: 'EE',
       status: EventStatus.APPROVED,
       published: true,
       isCompleted: false,
@@ -161,8 +162,9 @@ async function main() {
       capacity: 60,
       registeredCount: 52,
       fee: 0.0,
-      creditRequirement: 5,
+      creditRequirement: 2,
       creditsAwarded: 1,
+      creditCategory: 'UE',
       status: EventStatus.APPROVED,
       published: true,
       isCompleted: true,
@@ -177,7 +179,7 @@ async function main() {
     data: {
       id: 'evt_3',
       title: 'Cybersecurity PRBM Statement & Threat Modeling Symposium',
-      type: 'PRBM Statement',
+      type: 'Workshop',
       description: 'Faculty-guided presentation on zero-day vulnerability discovery, network penetration testing, and ethical guidelines.',
       date: '2026-11-28',
       time: '02:00 PM - 05:00 PM',
@@ -190,6 +192,7 @@ async function main() {
       fee: 100.0,
       creditRequirement: 0,
       creditsAwarded: 1,
+      creditCategory: 'PE',
       status: EventStatus.PENDING,
       published: false,
       isCompleted: false,
@@ -215,8 +218,9 @@ async function main() {
       capacity: 45,
       registeredCount: 0,
       fee: 0.0,
-      creditRequirement: 10,
+      creditRequirement: 2,
       creditsAwarded: 2,
+      creditCategory: 'EE',
       status: EventStatus.CHANGES_REQUESTED,
       published: false,
       isCompleted: false,
@@ -239,7 +243,7 @@ async function main() {
       studentId: student.id,
       bookingStatus: BookingStatus.CONFIRMED,
       paymentStatus: 'Credits Deducted',
-      amountPaid: '5 Credits',
+      amountPaid: '2 Credits',
       passCode: 'PASS-IT-9923-EVT2',
       attendance: {
         create: {

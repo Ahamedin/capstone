@@ -26,6 +26,80 @@ interface StudentPortalViewProps {
   activeTab: string;
 }
 
+function escapePdfText(value: string): string {
+  return value.replace(/[^\x20-\x7E]/g, '?').replace(/([\\()])/g, '\\$1');
+}
+
+function wrapPdfText(value: string, maxLength: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+
+  value.split(/\s+/).forEach((word) => {
+    const nextLine = line ? `${line} ${word}` : word;
+    if (nextLine.length > maxLength && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = nextLine;
+    }
+  });
+
+  if (line) lines.push(line);
+  return lines;
+}
+
+function downloadCertificatePdf(certificate: CertificateItem) {
+  const rows = [
+    { text: 'CERTIFICATE OF ACHIEVEMENT', size: 24 },
+    { text: 'Kalasalingam Academy of Research and Education', size: 13 },
+    { text: 'This certificate is presented to', size: 13 },
+    { text: certificate.studentName, size: 19 },
+    { text: `Register No: ${certificate.registerNumber}`, size: 12 },
+    { text: 'for successful participation and completion of', size: 13 },
+    ...wrapPdfText(certificate.eventTitle, 64).map((text) => ({ text, size: 15 })),
+    ...wrapPdfText(certificate.gradeOrRemarks, 64).map((text) => ({ text, size: 12 })),
+    { text: `Issued: ${certificate.issueDate}`, size: 11 },
+    { text: `Verification ID: ${certificate.verificationId}`, size: 11 },
+  ];
+  let y = 690;
+  const textCommands = rows.map(({ text, size }) => {
+    const command = `BT /F1 ${size} Tf 72 ${y} Td (${escapePdfText(text)}) Tj ET`;
+    y -= size >= 19 ? 42 : 27;
+    return command;
+  });
+  const content = ['1 w 42 42 528 708 re S', ...textCommands].join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+
+  const encoder = new TextEncoder();
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(encoder.encode(pdf).length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const crossReferenceOffset = encoder.encode(pdf).length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${crossReferenceOffset}\n%%EOF`;
+
+  const url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `certificate-${certificate.verificationId}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function StudentPortalView({ activeTab }: StudentPortalViewProps) {
   const {
     studentProfile,
@@ -103,37 +177,37 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
               Personal Details
             </div>
             <div className="divide-y divide-slate-200 text-sm md:text-base">
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Register Number</div>
-                <div className="col-span-7 font-black text-slate-900 tracking-wide">{studentProfile.registerNumber}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Register Number</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-black text-slate-900 tracking-wide">{studentProfile.registerNumber}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Aadhar Number</div>
-                <div className="col-span-7 font-medium text-slate-900">{studentProfile.aadharNumber}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Aadhar Number</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-medium text-slate-900">{studentProfile.aadharNumber}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Name of the Student</div>
-                <div className="col-span-7 font-black text-slate-900 uppercase">{studentProfile.name}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Name of the Student</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-black text-slate-900 uppercase">{studentProfile.name}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Degree / Programme</div>
-                <div className="col-span-7 font-medium text-slate-900">{studentProfile.degree}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Degree / Programme</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-medium text-slate-900">{studentProfile.degree}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Batch</div>
-                <div className="col-span-7 font-bold text-slate-900">{studentProfile.batch}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Batch</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-bold text-slate-900">{studentProfile.batch}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Section</div>
-                <div className="col-span-7 font-black text-slate-900">{studentProfile.section}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Section</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-black text-slate-900">{studentProfile.section}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">ABC ID</div>
-                <div className="col-span-7 font-bold text-slate-900">{studentProfile.abcId}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">ABC ID</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-bold text-slate-900">{studentProfile.abcId}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Faculty Advisor</div>
-                <div className="col-span-7 font-bold text-sky-800">{studentProfile.facultyAdvisor}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Faculty Advisor</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-bold text-sky-800">{studentProfile.facultyAdvisor}</div>
               </div>
             </div>
           </div>
@@ -144,21 +218,21 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
               Personal Details
             </div>
             <div className="divide-y divide-slate-200 text-sm md:text-base">
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Date of birth</div>
-                <div className="col-span-7 font-bold text-slate-900">{studentProfile.dob}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Date of birth</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-bold text-slate-900">{studentProfile.dob}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Gender</div>
-                <div className="col-span-7 font-medium text-slate-900">{studentProfile.gender}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Gender</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-medium text-slate-900">{studentProfile.gender}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Nationality/Religion/Community/Caste</div>
-                <div className="col-span-7 font-medium text-slate-900">{studentProfile.nationalityReligion}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 break-words leading-snug sm:col-span-5 font-semibold text-slate-700">Nationality / Religion / Community</div>
+                <div className="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] sm:col-span-7 font-medium text-slate-900">{studentProfile.nationalityReligion}</div>
               </div>
-              <div className="grid grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
-                <div className="col-span-5 font-semibold text-slate-600">Address</div>
-                <div className="col-span-7 font-medium text-slate-800 leading-relaxed">
+              <div className="grid grid-cols-1 sm:grid-cols-12 py-3.5 px-6 hover:bg-slate-50 transition-colors">
+                <div className="min-w-0 sm:col-span-5 font-semibold text-slate-700">Address</div>
+                <div className="min-w-0 break-words sm:col-span-7 font-medium text-slate-900 leading-relaxed">
                   {studentProfile.address}
                 </div>
               </div>
@@ -286,7 +360,7 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
           </div>
 
           <div className="flex items-center space-x-2 w-full md:w-auto overflow-x-auto">
-            {['ALL', 'Hackathon', 'Workshop', 'PRBM Statement', 'Seminar'].map((cat) => (
+            {['ALL', 'Hackathon', 'Workshop'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
@@ -381,7 +455,7 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
                       <div className="text-xs font-bold text-emerald-600">Free to Register</div>
                     )}
                     <div className="text-[10px] text-sky-700 font-medium">
-                      +{evt.creditsAwarded} Academic Credit on completion
+                      +{evt.creditsAwarded} {evt.creditCategory} credit on completion
                     </div>
                   </div>
 
@@ -679,18 +753,18 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white p-4 rounded shadow-sm border-t-4 border-[#17a2b8]">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Available Academic Credits</div>
-            <div className="text-3xl font-black text-sky-800 mt-2">{creditBalance}</div>
-            <div className="text-xs text-slate-500 mt-1">Can be redeemed for high-value workshops & certifications.</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">Total Credits Completed</div>
+            <div className="text-3xl font-black text-sky-800 mt-2">140</div>
+            <div className="text-xs text-slate-500 mt-1">Overall academic credits completed.</div>
           </div>
           <div className="bg-white p-4 rounded shadow-sm border-t-4 border-emerald-500">
-            <div className="text-xs font-semibold text-slate-500 uppercase">Total Credits Earned</div>
+            <div className="text-xs font-semibold text-slate-500 uppercase">Activity Credits Earned</div>
             <div className="text-3xl font-black text-emerald-700 mt-2">51</div>
             <div className="text-xs text-slate-500 mt-1">From attending hackathons & verified course modules.</div>
           </div>
           <div className="bg-white p-4 rounded shadow-sm border-t-4 border-amber-500">
             <div className="text-xs font-semibold text-slate-500 uppercase">Credits Redeemed</div>
-            <div className="text-3xl font-black text-amber-700 mt-2">5</div>
+            <div className="text-3xl font-black text-amber-700 mt-2">2</div>
             <div className="text-xs text-slate-500 mt-1">Used for event admissions this semester.</div>
           </div>
         </div>
@@ -815,7 +889,7 @@ export default function StudentPortalView({ activeTab }: StudentPortalViewProps)
                         Preview Certificate
                       </button>
                       <button
-                        onClick={() => alert(`Certificate ${cert.verificationId} PDF downloaded successfully!`)}
+                        onClick={() => downloadCertificatePdf(cert)}
                         className="bg-[#17a2b8] text-white px-3 py-1 rounded text-xs font-bold shadow-sm flex items-center gap-1"
                       >
                         <Download className="w-3.5 h-3.5" /> PDF

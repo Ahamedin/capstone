@@ -123,6 +123,7 @@ model Event {
   fee                     Decimal     @default(0.0) @db.Decimal(10, 2)
   creditRequirement       Int         @default(0)
   creditsAwarded          Int         @default(1)
+  creditCategory          String      @default("EE")
   supportingDocsUrl       String?
   status                  EventStatus @default(PENDING)
   managementComments      String?     @db.Text

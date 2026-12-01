@@ -19,16 +19,17 @@ import {
   Download,
   Plus,
 } from 'lucide-react';
-import { EventItem, EventType } from '@/types';
+import { CreditCategory, EventItem, EventType } from '@/types';
 import { CLUBS, WorkspaceItemType } from '@/types';
 import EventWorkspace from '@/components/shared/EventWorkspace';
 import { isVenueTimeAvailable, parseTimeRange } from '@/lib/venue-availability';
 
 interface StaffPortalViewProps {
   activeTab: string;
+  onNavigate: (tab: string) => void;
 }
 
-export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
+export default function StaffPortalView({ activeTab, onNavigate }: StaffPortalViewProps) {
   const {
     currentUser,
     currentRole,
@@ -47,7 +48,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
 
   // Form State for "Raise Approval"
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<EventType>('PRBM Statement');
+  const [type, setType] = useState<EventType>('Workshop');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState('2026-12-10');
   const [startTime, setStartTime] = useState('10:00');
@@ -58,9 +59,8 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
   const [deadline, setDeadline] = useState('2026-12-05');
   const [capacity, setCapacity] = useState(60);
   const [fee, setFee] = useState(0);
-  const [creditRequirement, setCreditRequirement] = useState(0);
   const [creditsAwarded, setCreditsAwarded] = useState(1);
-  const [requiresStudentApproval, setRequiresStudentApproval] = useState(false);
+  const [creditCategory, setCreditCategory] = useState<CreditCategory>('EE');
   const [supportingDocsUrl, setSupportingDocsUrl] = useState('');
   const [formSuccessMessage, setFormSuccessMessage] = useState('');
   const [formErrorMessage, setFormErrorMessage] = useState('');
@@ -74,13 +74,13 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
   const [completionNotice, setCompletionNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
   // Selected event for certificate generation
-  const [selectedCertEventId, setSelectedCertEventId] = useState<string>('evt_2');
+  const [selectedCertEventId, setSelectedCertEventId] = useState<string>('demo_cert_evt_1');
   const [certGenResult, setCertGenResult] = useState<string | null>(null);
 
   // Staff's own events
   const staffEvents = events.filter((e) => e.staffId === currentUser.id);
 
-  const handleSubmitProposal = (e: React.FormEvent) => {
+  const handleSubmitProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     const time = `${startTime} - ${endTime}`;
     const eventClub = currentRole === 'CLUB' ? activeClub : club;
@@ -94,7 +94,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
         setFormErrorMessage('That venue is already requested for an overlapping event. Choose another venue or time.');
         return;
       }
-      updateEvent(editingEventId, {
+      const result = await updateEvent(editingEventId, {
         title,
         type,
         description,
@@ -106,13 +106,18 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
         deadline,
         capacity,
         fee,
-        creditRequirement,
+        creditRequirement: 0,
         creditsAwarded,
-        requiresStudentApproval,
+        creditCategory,
+        requiresStudentApproval: false,
         supportingDocsUrl,
         status: 'Pending',
         managementComments: 'Revised and resubmitted by faculty.',
       });
+      if (!result.success) {
+        setFormErrorMessage(result.message);
+        return;
+      }
       setFormSuccessMessage(`Proposal "${title}" revised and resubmitted to Management!`);
       setEditingEventId(null);
     } else {
@@ -128,9 +133,10 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
         deadline,
         capacity,
         fee,
-        creditRequirement,
+        creditRequirement: 0,
         creditsAwarded,
-        requiresStudentApproval,
+        creditCategory,
+        requiresStudentApproval: false,
         supportingDocsUrl,
         status: 'Pending',
         staffId: currentUser.id,
@@ -166,10 +172,10 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
     setDeadline(evt.deadline);
     setCapacity(evt.capacity);
     setFee(evt.fee);
-    setCreditRequirement(evt.creditRequirement);
     setCreditsAwarded(evt.creditsAwarded);
-    setRequiresStudentApproval(evt.requiresStudentApproval);
+    setCreditCategory(evt.creditCategory);
     setSupportingDocsUrl(evt.supportingDocsUrl || '');
+    onNavigate('raise_approval');
   };
 
   const handleMarkCompleted = (eventId: string) => {
@@ -183,7 +189,12 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
     if (count > 0) {
       setCertGenResult(`Successfully generated and dispatched ${count} digital certificates!`);
     } else {
-      setCertGenResult('All eligible attendees already have certificates or no attendees marked present.');
+      const hasAttendees = registrations.some((registration) => (
+        registration.eventId === eventId && registration.attended
+      ));
+      setCertGenResult(hasAttendees
+        ? 'All verified attendees already have certificates.'
+        : 'No attendees are marked present for this event.');
     }
     setTimeout(() => setCertGenResult(null), 4000);
   };
@@ -267,6 +278,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
       return (
         <EventWorkspace
           event={selectedWorkspaceEvent}
+          managementFeedback={selectedWorkspaceEvent.managementComments}
           items={workspaceItems.filter((item) => item.eventId === selectedWorkspaceEvent.id)}
           memberCount={registrations.filter((registration) => registration.eventId === selectedWorkspaceEvent.id && registration.bookingStatus === 'Confirmed').length}
           attendance={{
@@ -389,7 +401,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
             </div>
           )}
 
-          <form onSubmit={handleSubmitProposal} className="p-6 md:p-8 space-y-6 text-sm">
+          <form onSubmit={handleSubmitProposal} className="p-6 md:p-8 space-y-6 text-sm text-black">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
                 <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
@@ -438,15 +450,25 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                   value={type}
                   onChange={(e) => setType(e.target.value as EventType)}
                   aria-label="Event Type"
-                  className="w-full p-3 text-sm md:text-base border border-slate-300 rounded-lg focus:border-sky-500 focus:outline-none shadow-sm"
+                  className="w-full bg-white p-3 text-sm md:text-base text-black border border-slate-300 rounded-lg focus:border-sky-500 focus:outline-none shadow-sm"
                 >
-                  <option value="PRBM Statement">PRBM Statement</option>
-                  <option value="Attendance">Attendance Mandated Event</option>
-                  <option value="Marks">Marks / Assessment Linked</option>
-                  <option value="Timings">Timings / Academic Slot</option>
                   <option value="Hackathon">Hackathon</option>
                   <option value="Workshop">Workshop</option>
-                  <option value="Seminar">Seminar</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
+                  Credit Category <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={creditCategory}
+                  onChange={(e) => setCreditCategory(e.target.value as CreditCategory)}
+                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-black shadow-sm focus:border-sky-500 focus:outline-none"
+                >
+                  <option value="EE">EE</option>
+                  <option value="UE">UE</option>
+                  <option value="PE">PE</option>
                 </select>
               </div>
 
@@ -542,28 +564,17 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-800 text-sm md:text-base mb-1.5">
-                  Credits Required to Register (0 for None)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={creditRequirement}
-                  onChange={(e) => setCreditRequirement(Number(e.target.value))}
-                  className="w-full p-3 text-sm md:text-base border border-slate-300 rounded-lg focus:border-sky-500 focus:outline-none shadow-sm"
-                />
-              </div>
-
-              <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Academic Credits Awarded on Completion
                 </label>
                 <input
                   type="number"
-                  min="0"
+                  min="1"
+                  max="2"
+                  step="1"
                   value={creditsAwarded}
                   onChange={(e) => setCreditsAwarded(Number(e.target.value))}
-                  className="w-full p-2 border border-slate-300 rounded focus:border-sky-500 focus:outline-none"
+                  className="w-full bg-white p-2 text-black border border-slate-300 rounded focus:border-sky-500 focus:outline-none"
                 />
               </div>
 
@@ -581,19 +592,6 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                 />
               </div>
 
-              <div className="col-span-2">
-                <label className="flex items-center space-x-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={requiresStudentApproval}
-                    onChange={(e) => setRequiresStudentApproval(e.target.checked)}
-                    className="rounded text-sky-600 focus:ring-sky-500"
-                  />
-                  <span className="font-semibold text-slate-700">
-                    Require Management Sign-off for Each Student Booking
-                  </span>
-                </label>
-              </div>
             </div>
 
             <div className="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
@@ -628,7 +626,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
     const eventRegistrations = registrations.filter((r) => r.eventId === selectedCompletionEventId);
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 text-black">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
             <span>Event Completion & Attendance Record</span>
@@ -637,12 +635,12 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
 
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row items-center justify-between gap-3">
             <div className="w-full md:w-auto flex items-center space-x-2">
-              <span className="text-xs font-bold text-slate-700">Select Event:</span>
+              <span className="text-xs font-bold text-black">Select Event:</span>
               <select
                 value={selectedCompletionEventId}
                 onChange={(e) => setSelectedCompletionEventId(e.target.value)}
                 aria-label="Select Event for Completion"
-                className="p-1.5 border border-slate-300 rounded text-xs font-medium focus:outline-none"
+                className="p-1.5 border border-slate-300 rounded text-xs font-medium text-black focus:outline-none"
               >
                 {staffEvents.map((e) => (
                   <option key={e.id} value={e.id}>
@@ -655,7 +653,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
             {selectedEvent && (
               <div className="w-full md:w-auto flex items-center space-x-2">
                 {selectedEvent.isCompleted ? (
-                  <span className="text-xs font-bold bg-purple-100 text-purple-800 px-3 py-1.5 rounded flex items-center gap-1">
+                  <span className="text-xs font-bold bg-purple-100 text-black px-3 py-1.5 rounded flex items-center gap-1">
                     <CheckCircle className="w-4 h-4" /> Marked Completed
                   </span>
                 ) : (
@@ -674,8 +672,8 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
             <div
               className={`p-3 text-xs font-bold ${
                 completionNotice.isError
-                  ? 'bg-rose-50 text-rose-800 border-b border-rose-200'
-                  : 'bg-emerald-50 text-emerald-800 border-b border-emerald-200'
+                  ? 'bg-rose-50 text-black border-b border-rose-200'
+                  : 'bg-emerald-50 text-black border-b border-emerald-200'
               }`}
             >
               {completionNotice.text}
@@ -684,18 +682,18 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
 
           {/* Attendance Checklist */}
           <div className="p-4">
-            <h4 className="text-xs font-bold text-slate-700 mb-2 uppercase">
+            <h4 className="text-xs font-bold text-black mb-2 uppercase">
               Registered Attendee Roster ({eventRegistrations.length} Students)
             </h4>
 
             {eventRegistrations.length === 0 ? (
-              <div className="p-6 text-center text-slate-500 text-xs">
+              <div className="p-6 text-center text-black text-xs">
                 No students registered for this event yet.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-100 text-slate-700 uppercase font-semibold">
+                  <thead className="bg-slate-100 text-black uppercase font-semibold">
                     <tr>
                       <th className="px-3 py-2">Attendee Name</th>
                       <th className="px-3 py-2">Register Number</th>
@@ -706,9 +704,9 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                   <tbody className="divide-y divide-slate-100">
                     {eventRegistrations.map((reg) => (
                       <tr key={reg.id} className="hover:bg-slate-50">
-                        <td className="px-3 py-2.5 font-bold text-slate-800">{reg.studentName}</td>
-                        <td className="px-3 py-2.5 font-mono text-slate-600">{reg.registerNumber}</td>
-                        <td className="px-3 py-2.5 text-slate-600">{reg.department}</td>
+                        <td className="px-3 py-2.5 font-bold text-black">{reg.studentName}</td>
+                        <td className="px-3 py-2.5 font-mono text-black">{reg.registerNumber}</td>
+                        <td className="px-3 py-2.5 text-black">{reg.department}</td>
                         <td className="px-3 py-2.5 text-center">
                           <button
                             disabled={selectedEvent?.isCompleted}
@@ -716,7 +714,7 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
                             className={`px-3 py-1 rounded text-[11px] font-bold transition-colors ${
                               reg.attended
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                : 'bg-slate-200 text-black hover:bg-slate-300'
                             }`}
                           >
                             {reg.attended ? '✓ Present' : 'Mark Absent'}
@@ -738,13 +736,14 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
      5. E-CERTIFICATE MANAGEMENT
   -------------------------------------------------------------- */
   if (activeTab === 'certificate_mgmt') {
-    const eligibleEvent = events.find((e) => e.id === selectedCertEventId);
+    const completedEvents = staffEvents.filter((event) => event.isCompleted);
+    const eligibleEvent = completedEvents.find((event) => event.id === selectedCertEventId) ?? completedEvents[0];
     const attendedCount = registrations.filter(
-      (r) => r.eventId === selectedCertEventId && r.attended
+      (registration) => registration.eventId === eligibleEvent?.id && registration.attended
     ).length;
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 text-black">
         <div className="bg-white rounded shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-[#17a2b8] text-white px-4 py-2 font-bold text-sm flex items-center justify-between">
             <span>E-Certificate Issuance & Verification Center</span>
@@ -754,43 +753,47 @@ export default function StaffPortalView({ activeTab }: StaffPortalViewProps) {
           <div className="p-4 space-y-4">
             <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-slate-50 p-3 rounded border border-slate-200">
               <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold text-slate-700">Select Completed Event:</span>
+                <span className="text-xs font-bold text-black">Select Completed Event:</span>
                 <select
-                  value={selectedCertEventId}
+                  value={eligibleEvent?.id ?? ''}
                   onChange={(e) => setSelectedCertEventId(e.target.value)}
+                  disabled={completedEvents.length === 0}
                   aria-label="Select Completed Event for Certificates"
-                  className="p-1.5 border border-slate-300 rounded text-xs font-medium focus:outline-none"
+                  className="p-1.5 border border-slate-300 rounded text-xs font-medium text-black focus:outline-none"
                 >
-                  {staffEvents
-                    .filter((e) => e.isCompleted)
-                    .map((e) => (
-                      <option key={e.id} value={e.id}>
+                  {completedEvents.map((e) => (
+                      <option key={e.id} value={e.id} className="text-black">
                         {e.title} (Completed on {e.completionDate})
                       </option>
                     ))}
                 </select>
               </div>
 
+              {completedEvents.length === 0 && (
+                <p className="text-xs text-black">Complete an event before issuing certificates.</p>
+              )}
+
               {eligibleEvent?.isCompleted && (
                 <button
                   onClick={() => handleGenerateCertificates(eligibleEvent.id)}
+                  disabled={attendedCount === 0}
                   className="text-xs font-bold bg-[#17a2b8] hover:bg-[#138496] text-white px-4 py-2 rounded shadow-sm flex items-center gap-1.5"
                 >
-                  <Award className="w-4 h-4" /> Issue Certificates to {attendedCount} Verified Attendees
+                  <Award className="w-4 h-4" /> Issue Certificate
                 </button>
               )}
             </div>
 
             {certGenResult && (
-              <div className="p-3 bg-emerald-50 text-emerald-800 rounded border border-emerald-200 text-xs font-bold">
+              <div className="p-3 bg-emerald-50 text-black rounded border border-emerald-200 text-xs font-bold">
                 ✓ {certGenResult}
               </div>
             )}
 
             <div className="p-4 border border-dashed border-slate-300 rounded text-center text-xs space-y-2">
               <Award className="w-10 h-10 mx-auto text-amber-500" />
-              <h4 className="font-bold text-slate-800">Automated University Security Standard</h4>
-              <p className="text-slate-500 max-w-md mx-auto">
+              <h4 className="font-bold text-black">Automated University Security Standard</h4>
+              <p className="text-black max-w-md mx-auto">
                 Certificates are issued with a cryptographically signed verification identifier (e.g., CERT-KLU-2026-XXXXX) and QR code matching the Kalasalingam University credential registry.
               </p>
             </div>

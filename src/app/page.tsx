@@ -12,12 +12,18 @@ function PortalDispatcher() {
 
   return (
     <AppShell>
-      {(activeTab) => {
+      {(activeTab, onNavigate) => {
         if (currentRole === 'STUDENT') {
           return <StudentPortalView activeTab={activeTab} />;
         }
+        if (
+          currentRole === 'CLUB' &&
+          ['event_mgmt', 'credit_records', 'cert_oversight'].includes(activeTab)
+        ) {
+          return <ManagementPortalView activeTab={activeTab} />;
+        }
         if (currentRole === 'STAFF' || currentRole === 'CLUB') {
-          return <StaffPortalView activeTab={activeTab} />;
+          return <StaffPortalView activeTab={activeTab} onNavigate={onNavigate} />;
         }
         return <ManagementPortalView activeTab={activeTab} />;
       }}

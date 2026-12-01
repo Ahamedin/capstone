@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 interface AppShellProps {
-  children: (activeTab: string) => React.ReactNode;
+  children: (activeTab: string, onNavigate: (tab: string) => void) => React.ReactNode;
 }
 
 export default function AppShell({ children }: AppShellProps) {
@@ -65,14 +65,13 @@ export default function AppShell({ children }: AppShellProps) {
       { id: 'my_events', label: 'My Events', icon: Calendar, badge: '' },
       { id: 'event_completion', label: 'Attendance', icon: CheckCircle, badge: '' },
       { id: 'certificate_mgmt', label: 'Certificates', icon: Award, badge: '' },
+      { id: 'event_mgmt', label: 'Event Management', icon: Calendar, badge: '' },
+      { id: 'credit_records', label: 'Payment Records', icon: CreditCard, badge: '' },
+      { id: 'cert_oversight', label: 'Certificate Oversight', icon: Award, badge: '' },
     ],
     MANAGEMENT: [
       { id: 'dashboard', label: 'Dashboard', icon: Layers, badge: '' },
       { id: 'staff_approvals', label: 'Staff Approval Requests', icon: FileText, badge: 'Pending' },
-      { id: 'student_approvals', label: 'Student Booking Approvals', icon: ShieldCheck, badge: '' },
-      { id: 'event_mgmt', label: 'Event Management', icon: Calendar, badge: '' },
-      { id: 'credit_records', label: 'Credit & Payment Records', icon: CreditCard, badge: '' },
-      { id: 'cert_oversight', label: 'Certificate Oversight', icon: Award, badge: '' },
       { id: 'audit_logs', label: 'System Audit Logs', icon: SlidersHorizontal, badge: '' },
     ],
   };
@@ -144,7 +143,7 @@ export default function AppShell({ children }: AppShellProps) {
                 aria-label="Select club account"
                 className="ml-1 rounded-lg border border-white/30 bg-sky-800 px-2 py-1.5 text-xs font-semibold text-white"
               >
-                {CLUBS.map((club) => <option key={club} value={club} className="text-slate-900">{club}</option>)}
+                {CLUBS.map((club) => <option key={club} value={club} className="bg-sky-800 text-white">{club}</option>)}
               </select>
             )}
           </div>
@@ -171,7 +170,7 @@ export default function AppShell({ children }: AppShellProps) {
                   aria-label="Select club account"
                   className="mt-1 max-w-32 rounded-lg border border-white/30 bg-sky-800 px-2 py-1 text-xs text-white"
                 >
-                  {CLUBS.map((club) => <option key={club} value={club} className="text-slate-900">{club}</option>)}
+                  {CLUBS.map((club) => <option key={club} value={club} className="bg-sky-800 text-white">{club}</option>)}
                 </select>
               )}
             </div>
@@ -282,7 +281,7 @@ export default function AppShell({ children }: AppShellProps) {
         {/* Content Area */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-[#f1f5f9]">
           <div className="max-w-7xl mx-auto space-y-6">
-            {children(activeTab)}
+            {children(activeTab, setActiveTab)}
           </div>
         </main>
       </div>

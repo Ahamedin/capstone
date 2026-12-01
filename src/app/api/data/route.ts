@@ -1,16 +1,14 @@
 import { NextResponse } from 'next/server';
-import { EventStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
-    const approvedEvents = await prisma.event.findMany({
-      where: { status: EventStatus.APPROVED },
+    const allEvents = await prisma.event.findMany({
       select: { id: true },
     });
-    if (approvedEvents.length > 0) {
+    if (allEvents.length > 0) {
       await prisma.eventWorkspace.createMany({
-        data: approvedEvents.map(({ id }) => ({ eventId: id })),
+        data: allEvents.map(({ id }) => ({ eventId: id })),
         skipDuplicates: true,
       });
     }
